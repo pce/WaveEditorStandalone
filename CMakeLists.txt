@@ -12,18 +12,18 @@ endif()
 
 set(STANDALONE_DIR ${PROJECT_SOURCE_DIR})
 
-# Source files for the standalone app - all files are now local to this directory
+# Source files for the standalone app - updated for new src directory
 set(SRC_FILES
-    ${STANDALONE_DIR}/main.cpp
-    ${STANDALONE_DIR}/WaveEditor.cpp
-    ${STANDALONE_DIR}/WaveGenerator.cpp
+    ${STANDALONE_DIR}/src/main.cpp
+    ${STANDALONE_DIR}/src/WaveEditor.cpp
+    ${STANDALONE_DIR}/src/WaveGenerator.cpp
 )
 
 add_executable(${PROJECT_NAME} ${SRC_FILES})
 
-# Include directories - only local directory
+# Include directories - updated for new include directory
 target_include_directories(${PROJECT_NAME} PRIVATE
-    ${STANDALONE_DIR}
+    ${STANDALONE_DIR}/include
 )
 
 include(FetchContent)
@@ -35,13 +35,15 @@ FetchContent_Declare(
     GIT_TAG v1.91.3
 )
 FetchContent_MakeAvailable(ImGui)
+
+# Build ImGui as a separate static library
 add_library(imgui STATIC
     ${imgui_SOURCE_DIR}/imgui.cpp
     ${imgui_SOURCE_DIR}/imgui_draw.cpp
     ${imgui_SOURCE_DIR}/imgui_widgets.cpp
     ${imgui_SOURCE_DIR}/imgui_tables.cpp
 )
-target_include_directories(imgui INTERFACE ${imgui_SOURCE_DIR})
+target_include_directories(imgui PUBLIC ${imgui_SOURCE_DIR})
 
 # SDL2
 FetchContent_Declare(
@@ -51,7 +53,6 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(SDL2)
 target_include_directories(${PROJECT_NAME} PRIVATE ${sdl2_SOURCE_DIR}/include)
-target_link_libraries(${PROJECT_NAME} PRIVATE SDL2::SDL2 SDL2::SDL2main)
 
 # Miniaudio
 FetchContent_Declare(
@@ -87,4 +88,4 @@ endif()
 # Link core libraries
 target_link_libraries(${PROJECT_NAME} PRIVATE imgui SDL2::SDL2 SDL2::SDL2main)
 
-message(STATUS "Building WaveEditor Standalone (Fully Isolated) with SDL2 and OpenGL")
+message(STATUS "Building WaveEditor Standalone (XCode style src/include) with SDL2 and OpenGL")
