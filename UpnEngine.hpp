@@ -87,7 +87,6 @@ public:
     virtual bool IsActive() const = 0;
 };
 
-// Common Oscillator utility
 inline float GenerateOsc(OscType type, float phase, std::mt19937& rng) {
     switch(type) {
         case OscType::SINE:     return std::sin(2.0f * M_PI * phase);
@@ -129,7 +128,7 @@ public:
         time = 0;
         active = true;
         released = false;
-        filter.v1 = filter.v2 = 0; // Reset filter state on trigger
+        filter.v1 = filter.v2 = 0;
     }
 
     void NoteOff() override { released = true; releaseTime = 0; }
@@ -137,22 +136,17 @@ public:
 
     float NextSample(float sampleRate) override {
         if (!active) return 0.0f;
-
         float env = envelope.Process(time, 100.0f, released, releaseTime, sampleRate);
         float s1 = GenerateOsc(osc1_type, phase1, rng);
         float s2 = GenerateOsc(osc2_type, phase2, rng);
-
         float out = (s1 * (1.0f - mix) + s2 * mix) * velocity;
         out = filter.Process(out, sampleRate, env) * env;
-
         phase1 += frequency / sampleRate;
         if (phase1 >= 1.0f) phase1 -= 1.0f;
         phase2 += (frequency * (1.0f + detune)) / sampleRate;
         if (phase2 >= 1.0f) phase2 -= 1.0f;
-
         time += 1.0f / sampleRate;
         if (released && releaseTime >= envelope.release) active = false;
-
         return out;
     }
 };
@@ -185,35 +179,25 @@ public:
 
     float NextSample(float sampleRate) override {
         if (!active) return 0.0f;
-
         float env = std::exp(-time / decay);
         float pitchEnv = std::exp(-time / (decay * 0.15f));
-
-        // 808 style pitch drop: rapid fall from high to low
         float freq = baseFreq * (1.0f + sweep * 20.0f * pitchEnv);
-
         float osc = std::sin(2.0f * M_PI * phase);
         float noise = GenerateOsc(OscType::NOISE, 0, rng);
-
-        // Mix oscillator and noise
         float raw = (osc * (1.0f - noiseMix) + noise * noiseMix);
-
-        // Pinged Filter: The filter itself is excited by the envelope
-        // For an 808 kick, the resonance should be high and tuned low
         float out = filter.Process(raw, sampleRate, env) * env;
-
         phase += freq / sampleRate;
         if (phase >= 1.0f) phase -= 1.0f;
-
         time += 1.0f / sampleRate;
         if (env < 0.001f) active = false;
-
         return out;
     }
 };
 
 /**
- * Drone Synth
+ * Enhanced Drone Synth
+ * Uses 8 oscillators with individual LFO-driven frequency and amplitude modulation
+ * for rich, evolving, and wide cinematic textures.
  */
 class DroneSynth : public Voice {
 public:
@@ -223,22 +207,44 @@ public:
         float phase;
         float lfo_phase;
         float lfo_freq;
+        float lfo_amp_phase;
+        float lfo_amp_freq;
     };
 
     std::vector<OscState> oscillators;
     float base_freq = 60.0f;
-    float noise_mix = 0.05f;
+    float noise_mix = 0.1f;
     bool active = false;
     std::mt19937 rng;
+    Filter lpFilter;
 
     DroneSynth() {
-        oscillators.push_back({1.0f, 0.5f, 0.0f, 0.0f, 0.1f});
-        oscillators.push_back({1.01f, 0.3f, 0.2f, 0.4f, 0.07f});
-        oscillators.push_back({0.5f, 0.4f, 0.5f, 0.8f, 0.05f});
-        oscillators.push_back({1.5f, 0.2f, 0.7f, 0.1f, 0.13f});
+        std::uniform_real_distribution<float> fDist(0.01f, 0.2f);
+        std::uniform_real_distribution<float> pDist(0.0f, 1.0f);
+
+        // Setup 8 detuned oscillators with varying LFO rates
+        float ratios[] = { 1.0f, 1.002f, 0.5f, 0.501f, 1.5f, 1.498f, 2.0f, 0.75f };
+        for (int i = 0; i < 8; ++i) {
+            OscState o;
+            o.freq_mult = ratios[i];
+            o.amp = (i < 4) ? 0.4f : 0.2f;
+            o.phase = pDist(rng);
+            o.lfo_phase = pDist(rng);
+            o.lfo_freq = fDist(rng);
+            o.lfo_amp_phase = pDist(rng);
+            o.lfo_amp_freq = fDist(rng) * 0.5f;
+            oscillators.push_back(o);
+        }
+        lpFilter.cutoff = 400.0f;
+        lpFilter.resonance = 1.2f;
     }
 
-    void NoteOn(float freq, float vel) override { base_freq = freq; active = true; }
+    void NoteOn(float freq, float vel) override {
+        base_freq = freq;
+        active = true;
+        lpFilter.v1 = lpFilter.v2 = 0;
+    }
+
     void NoteOff() override { active = false; }
     bool IsActive() const override { return active; }
 
@@ -247,20 +253,29 @@ public:
 
         float out = 0;
         for (auto& o : oscillators) {
-            float lfo = std::sin(2.0f * M_PI * o.lfo_phase) * 0.01f;
-            float freq = base_freq * o.freq_mult * (1.0f + lfo);
+            // Evolving frequency modulation (Slow drift)
+            float freqMod = std::sin(2.0f * M_PI * o.lfo_phase) * 0.005f;
+            float freq = base_freq * o.freq_mult * (1.0f + freqMod);
 
-            out += std::sin(2.0f * M_PI * o.phase) * o.amp;
+            // Evolving amplitude modulation (Shimmer)
+            float ampMod = 0.8f + 0.2f * std::sin(2.0f * M_PI * o.lfo_amp_phase);
+
+            out += GenerateOsc(OscType::SAWTOOTH, o.phase, rng) * o.amp * ampMod;
 
             o.phase += freq / sampleRate;
             if (o.phase >= 1.0f) o.phase -= 1.0f;
 
             o.lfo_phase += o.lfo_freq / sampleRate;
             if (o.lfo_phase >= 1.0f) o.lfo_phase -= 1.0f;
+
+            o.lfo_amp_phase += o.lfo_amp_freq / sampleRate;
+            if (o.lfo_amp_phase >= 1.0f) o.lfo_amp_phase -= 1.0f;
         }
 
         float noise = GenerateOsc(OscType::NOISE, 0, rng) * noise_mix;
-        return (out / (float)oscillators.size()) + noise;
+        float mixed = (out / 4.0f) + noise; // Scaled for 8 oscillators
+
+        return lpFilter.Process(mixed, sampleRate);
     }
 };
 

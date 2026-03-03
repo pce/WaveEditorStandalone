@@ -82,6 +82,38 @@ void WaveGenerator::CreateDefaultPresets() {
     kick.filter.env_mod = 1.0f;
     kick.gain = 1.5f;
     AddPreset(kick.name, kick);
+
+    // Drone Synth (Thick texture)
+    SynthPreset drone;
+    drone.name = "Deep Drone";
+    drone.osc1_type = Upn::OscType::SAWTOOTH;
+    drone.osc2_type = Upn::OscType::SINE;
+    drone.osc_mix = 0.6f;
+    drone.detune = 0.012f;
+    drone.filter.cutoff = 300.0f;
+    drone.filter.resonance = 1.5f;
+    drone.filter.env_mod = 0.2f;
+    drone.envelope.attack = 2.0f;
+    drone.envelope.decay = 2.0f;
+    drone.envelope.sustain = 1.0f;
+    drone.envelope.release = 2.0f;
+    AddPreset(drone.name, drone);
+
+    // Chord Stab (Pluck Chord)
+    SynthPreset stab;
+    stab.name = "Chord Stab";
+    stab.osc1_type = Upn::OscType::SAWTOOTH;
+    stab.osc2_type = Upn::OscType::SQUARE;
+    stab.osc_mix = 0.5f;
+    stab.detune = 0.008f;
+    stab.filter.cutoff = 1200.0f;
+    stab.filter.resonance = 2.5f;
+    stab.filter.env_mod = 1.8f;
+    stab.envelope.attack = 0.002f;
+    stab.envelope.decay = 0.15f;
+    stab.envelope.sustain = 0.0f;
+    stab.envelope.release = 0.1f;
+    AddPreset(stab.name, stab);
 }
 
 void WaveGenerator::AddPreset(const std::string& name, const SynthPreset& preset) {
@@ -120,13 +152,41 @@ std::vector<float> WaveGenerator::GenerateWave(const SynthPreset& preset, float 
     size_t num_samples = static_cast<size_t>(duration * sample_rate);
     std::vector<float> buffer(num_samples, 0.0f);
 
+    // Handle Chords/Stabs for specific presets
+    if (preset.name == "Chord Stab") {
+        std::vector<int> chord_intervals = {0, 3, 7, 10}; // Minor 7th default
+        size_t total_samples = static_cast<size_t>(duration * sample_rate);
+        std::vector<float> buffer(total_samples, 0.0f);
+
+        for (int interval : chord_intervals) {
+            float chord_freq = frequency * std::pow(2.0f, interval / 12.0f);
+            auto voice = std::make_unique<Upn::BassSynth>();
+            voice->osc1_type = preset.osc1_type;
+            voice->osc2_type = preset.osc2_type;
+            voice->mix = preset.osc_mix;
+            voice->detune = preset.detune;
+            voice->envelope = preset.envelope;
+            voice->filter = preset.filter;
+
+            voice->NoteOn(chord_freq, velocity / chord_intervals.size());
+            for (size_t i = 0; i < total_samples; ++i) {
+                buffer[i] += voice->NextSample(sample_rate) * preset.gain;
+            }
+        }
+        NormalizeWaveform(buffer);
+        return buffer;
+    }
+
     std::unique_ptr<Upn::Voice> voice;
 
     // Apply preset-specific octave offset
     float tuned_freq = frequency * std::pow(2.0f, (float)preset.octave_offset);
 
     // Route to appropriate UpnEngine Voice based on preset characteristics
-    if (preset.name.find("Drum") != std::string::npos || preset.name.find("Kick") != std::string::npos) {
+    if (preset.name.find("Drone") != std::string::npos) {
+        auto drone = std::make_unique<Upn::DroneSynth>();
+        voice = std::move(drone);
+    } else if (preset.name.find("Drum") != std::string::npos || preset.name.find("Kick") != std::string::npos) {
         auto drum = std::make_unique<Upn::DrumSynth>();
         drum->decay = preset.envelope.decay;
         drum->sweep = preset.filter.env_mod;
@@ -250,7 +310,7 @@ float WaveGenerator::NoteToFrequency(const std::string& note) {
     if (note.empty()) return 440.0f;
     size_t last_char = note.find_last_not_of("0123456789");
     std::string name = note.substr(0, last_char + 1);
-    int octave = (last_char < note.size() - 1) ? std::stoi(note.substr(last_char + 1)) : 4;
+    int octave = (last_char < note.size() - 1) ? std::stoi(note.substr(last_char + 1)) : 1;
     float semitones = note_map[name] + (octave - 4) * 12;
     return 440.0f * std::pow(2.0f, semitones / 12.0f);
 }
