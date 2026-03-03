@@ -32,6 +32,7 @@ public:
     void Cut();
     void Slice();
     void SliceByThreshold(float threshold);
+    void ApplyPitchShift(float pitchSemi);
     void Copy();
     void Paste();
     void NewFromClipboard();

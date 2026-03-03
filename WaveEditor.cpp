@@ -1,4 +1,6 @@
 #include "WaveEditor.hpp"
+#define MINIAUDIO_IMPLEMENTATION
+#include "miniaudio.h"
 #include <algorithm>
 #include <cmath>
 #include <fstream>
@@ -49,6 +51,14 @@ void WaveEditor::Init() {
 void WaveEditor::Update() {
     HandleShortcuts();
     UpdatePlayback();
+}
+
+void WaveEditor::HandleEvent(SDL_Event& event) {
+    if (event.type == SDL_DROPFILE) {
+        char* dropped_filedir = event.drop.file;
+        LoadFromWAV(std::string(dropped_filedir));
+        SDL_free(dropped_filedir);
+    }
 }
 
 void WaveEditor::Shutdown() {
@@ -109,6 +119,17 @@ void WaveEditor::Render() {
 
     // Waveform Visualization
     DrawWaveform();
+
+    if (buffer.empty()) {
+        ImDrawList* draw_list = ImGui::GetWindowDrawList();
+        ImVec2 window_pos = ImGui::GetWindowPos();
+        ImVec2 window_size = ImGui::GetWindowSize();
+        const char* msg = "DRAG WAV AUDIO HERE";
+        ImVec2 text_size = ImGui::CalcTextSize(msg);
+        draw_list->AddText(ImVec2(window_pos.x + (window_size.x - text_size.x) * 0.5f,
+                                 window_pos.y + 100),
+                          IM_COL32(100, 100, 110, 200), msg);
+    }
 
     ImGui::Separator();
 
@@ -206,6 +227,12 @@ void WaveEditor::DrawToolbar() {
 
     // Global Sample Tools
     ImGui::Text("Global:");
+    ImGui::SameLine();
+    static char load_path[256] = "input.wav";
+    if (ImGui::Button("Load")) LoadFromWAV(load_path);
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(150);
+    ImGui::InputText("##loadpath", load_path, 256);
     ImGui::SameLine();
     if (ImGui::Button("Reverse All")) Reverse();
     ImGui::SameLine();
@@ -422,6 +449,36 @@ void WaveEditor::DrawEffectsPanel() {
     if (ImGui::Button("Fade Out (0.5s)")) ApplyFade(false, 0.5f);
 
     ImGui::Separator();
+    ImGui::Text("Time & Pitch (miniaudio)");
+    static float pitch_val = 1.0f;
+    static float stretch_val = 1.0f;
+    ImGui::SliderFloat("Pitch", &pitch_val, 0.5f, 2.0f);
+    if (ImGui::Button("Apply Pitch (Resample)")) ApplyPitchShift(pitch_val);
+
+    ImGui::SliderFloat("Stretch", &stretch_val, 0.5f, 2.0f);
+    if (ImGui::Button("Apply Stretch (Grains)")) {
+        // Basic Granular Stretch placeholder logic
+        // For a true stretch without pitch shift in miniaudio,
+        // we'd typically use a custom effect node or RubberBand.
+        // Here we'll implement a basic "Stutter/Grain" stretch.
+        PushHistory("Time Stretch");
+        std::vector<float> stretched;
+        int grainSize = (int)(0.03f * sample_rate_); // 30ms grains
+        for (int i = 0; i < (int)buffer.size(); i += (int)(grainSize * stretch_val)) {
+            for (int j = 0; j < grainSize && (i + j) < buffer.size(); ++j) {
+                stretched.push_back(buffer[i + j]);
+            }
+        }
+        buffer = stretched;
+        audio_position_ = 0;
+    }
+
+    ImGui::Separator();
+    static float pitch_shift = 1.0f;
+    ImGui::SliderFloat("Pitch Shift", &pitch_shift, 0.5f, 2.0f);
+    if (ImGui::Button("Apply Resample Pitch")) ApplyPitchShift(pitch_shift);
+
+    ImGui::Separator();
     ImGui::Text("Auto-Slicer / Segments");
     static float auto_slice_threshold = 0.1f;
     static char export_base[64] = "segment";
@@ -524,6 +581,48 @@ void WaveEditor::Redo() {
     if (state) {
         buffer = state->buffer;
         audio_position_ = 0;
+    }
+}
+
+void WaveEditor::LoadFromWAV(const std::string& filePath) {
+    std::ifstream file(filePath, std::ios::binary);
+    if (!file.is_open()) return;
+
+    char header[44];
+    file.read(header, 44);
+
+    // Very basic WAV loader (PCM, 16-bit)
+    int16_t numChannels = *reinterpret_cast<int16_t*>(&header[22]);
+    int32_t sampleRate = *reinterpret_cast<int32_t*>(&header[24]);
+    int16_t bitsPerSample = *reinterpret_cast<int16_t*>(&header[34]);
+
+    if (bitsPerSample != 16) return; // Only 16-bit supported currently
+
+    std::vector<float> new_buffer;
+    int16_t left, right;
+
+    if (numChannels == 2) {
+        // Stereo: Mix to Mono
+        while (file.read(reinterpret_cast<char*>(&left), 2) &&
+               file.read(reinterpret_cast<char*>(&right), 2)) {
+            float mixed = (static_cast<float>(left) + static_cast<float>(right)) * 0.5f;
+            new_buffer.push_back(mixed / 32767.0f);
+        }
+    } else {
+        // Mono
+        int16_t sample16;
+        while (file.read(reinterpret_cast<char*>(&sample16), 2)) {
+            new_buffer.push_back(static_cast<float>(sample16) / 32767.0f);
+        }
+    }
+
+    if (!new_buffer.empty()) {
+        PushHistory("Load WAV");
+        buffer = new_buffer;
+        sample_rate_ = (float)sampleRate;
+        audio_position_ = 0;
+        selectedRegionStart = -1;
+        selectedRegionEnd = -1;
     }
 }
 
@@ -710,6 +809,33 @@ void WaveEditor::Slice() {
         // for now we just trim to selection as a "slice" action
         Trim();
     }
+}
+
+void WaveEditor::ApplyPitchShift(float pitchSemi) {
+    if (buffer.empty()) return;
+    PushHistory("Pitch Shift (Resample)");
+
+    // pitchSemi > 1.0 means higher pitch (shorter duration)
+    // pitchSemi < 1.0 means lower pitch (longer duration)
+    ma_uint32 targetSampleRate = (ma_uint32)(sample_rate_ / pitchSemi);
+    ma_data_converter_config config = ma_data_converter_config_init(ma_format_f32, ma_format_f32, 1, 1, (ma_uint32)sample_rate_, targetSampleRate);
+
+    ma_data_converter converter;
+    if (ma_data_converter_init(&config, NULL, &converter) != MA_SUCCESS) return;
+
+    ma_uint64 frameCountIn = buffer.size();
+    ma_uint64 frameCountOut;
+    ma_data_converter_get_expected_output_frame_count(&converter, frameCountIn, &frameCountOut);
+
+    std::vector<float> outputBuffer((size_t)frameCountOut);
+    ma_uint64 framesRead = frameCountIn;
+    ma_uint64 framesWritten = frameCountOut;
+
+    ma_data_converter_process_pcm_frames(&converter, buffer.data(), &framesRead, outputBuffer.data(), &framesWritten);
+
+    buffer = outputBuffer;
+    ma_data_converter_uninit(&converter, NULL);
+    audio_position_ = 0;
 }
 
 void WaveEditor::SliceByThreshold(float threshold) {

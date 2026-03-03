@@ -46,6 +46,7 @@ public:
             SDL_Event event;
             while (SDL_PollEvent(&event)) {
                 ImGui_ImplSDL2_ProcessEvent(&event);
+                waveEditor->HandleEvent(event);
                 if (event.type == SDL_QUIT) done = true;
             }
 
