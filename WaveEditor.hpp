@@ -10,6 +10,7 @@
 #include "imgui.h"
 
 #include "WaveGenerator.hpp"
+#include "History.hpp"
 
 class WaveEditor {
 public:
@@ -18,17 +19,26 @@ public:
 
     void Init();
     void Update();
+    void HandleEvent(SDL_Event& event);
     void Render();
     void Shutdown();
 
     void LoadFile(const std::string& filePath);
+    void LoadFromWAV(const std::string& filePath);
     void ProcessBuffer();
 
     // Waveform manipulation
     void Trim();
     void Cut();
     void Slice();
+    void SliceByThreshold(float threshold);
+    void Copy();
+    void Paste();
+    void NewFromClipboard();
     void ClearBuffer();
+    void Undo();
+    void Redo();
+    void ReverseSelection();
     void ApplyFade(bool fadeIn, float duration);
     void ApplyGain(float gain);
     void Normalize();
@@ -65,6 +75,8 @@ private:
 
     // Sound generation
     std::unique_ptr<WaveGenerator> wave_generator_;
+    std::unique_ptr<HistoryManager> history_manager_;
+    InputConfig input_config_;
     std::string current_preset_;
     char note_input_[32];
     float generation_duration_;
@@ -97,6 +109,8 @@ private:
     // Editing state
     std::vector<float> clipboard_;
     bool is_playing_;
+    bool is_looping_;
+    bool is_visual_mode_;
     float playback_position_;
 
     void Downsample();
@@ -108,6 +122,8 @@ private:
     void DrawExportPanel();
     void DrawPlaybackControls();
     void UpdatePlayback();
+    void HandleShortcuts();
+    void PushHistory(const std::string& description);
 
     // Audio methods
     void InitAudio();
@@ -118,6 +134,7 @@ private:
 
     // Helper methods
     void SelectRegion(int start, int end);
+    bool HasSelection() const;
     void HandleWaveformClick(const ImVec2& mouse_pos, const ImVec2& canvas_pos, const ImVec2& canvas_size);
     std::vector<float> GetSelectedRegion();
     void ReplaceSelectedRegion(const std::vector<float>& new_data);

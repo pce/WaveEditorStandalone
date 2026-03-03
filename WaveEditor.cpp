@@ -26,9 +26,12 @@ WaveEditor::WaveEditor()
     , audio_initialized_(false)
     , playback_volume_(0.5f)
     , is_playing_(false)
+    , is_looping_(false)
     , playback_position_(0.0f)
+    , is_visual_mode_(false)
 {
     wave_generator_ = std::make_unique<WaveGenerator>();
+    history_manager_ = std::make_unique<HistoryManager>();
     memset(note_input_, 0, sizeof(note_input_));
     strcpy(note_input_, "C");
     memset(generation_status_, 0, sizeof(generation_status_));
@@ -44,6 +47,7 @@ void WaveEditor::Init() {
 }
 
 void WaveEditor::Update() {
+    HandleShortcuts();
     UpdatePlayback();
 }
 
@@ -93,6 +97,13 @@ void WaveEditor::ApplyTheme() {
 
 void WaveEditor::Render() {
     Update(); // Handle audio logic
+
+    if (is_visual_mode_) {
+        ImGui::Begin("VISUAL MODE", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoNav);
+        ImGui::SetWindowPos(ImVec2(10, 10));
+        ImGui::TextColored(ImVec4(1, 0.8f, 0, 1), "-- VISUAL --");
+        ImGui::End();
+    }
 
     ImGui::BeginChild("WaveEditorMain", ImVec2(0, 0), true);
 
@@ -166,16 +177,56 @@ void WaveEditor::HandleWaveformClick(const ImVec2& mouse_pos, const ImVec2& canv
 }
 
 void WaveEditor::DrawToolbar() {
-    if (ImGui::Button("Clear")) ClearBuffer();
+    if (ImGui::Button("Undo") || (ImGui::GetIO().KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_Z))) Undo();
+    ImGui::SameLine();
+    if (ImGui::Button("Redo") || (ImGui::GetIO().KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_Y))) Redo();
+    ImGui::SameLine();
+    ImGui::Text("|");
+    ImGui::SameLine();
+
+    // Selection-based tools
+    if (ImGui::Button("Copy (y)")) Copy();
+    ImGui::SameLine();
+    if (ImGui::Button("Paste (p)")) Paste();
+    ImGui::SameLine();
+    if (ImGui::Button("Cut (x)")) Cut();
     ImGui::SameLine();
     if (ImGui::Button("Trim")) Trim();
     ImGui::SameLine();
-    if (ImGui::Button("Reverse")) Reverse();
+    if (ImGui::Button("Rev Sel")) ReverseSelection();
     ImGui::SameLine();
-    if (ImGui::Button("Normalize")) Normalize();
+
+    static float slice_threshold = 0.1f;
+    ImGui::SetNextItemWidth(80);
+    ImGui::SliderFloat("##thr", &slice_threshold, 0.001f, 0.5f);
     ImGui::SameLine();
-    ImGui::SetNextItemWidth(100);
-    ImGui::SliderFloat("Volume", &playback_volume_, 0.0f, 1.0f);
+    if (ImGui::Button("Slice Thr")) SliceByThreshold(slice_threshold);
+
+    ImGui::Separator();
+
+    // Global Sample Tools
+    ImGui::Text("Global:");
+    ImGui::SameLine();
+    if (ImGui::Button("Reverse All")) Reverse();
+    ImGui::SameLine();
+    if (ImGui::Button("Normalize All")) Normalize();
+    ImGui::SameLine();
+
+    static bool show_clear_confirm = false;
+    if (ImGui::Button("Clear...")) show_clear_confirm = true;
+
+    if (show_clear_confirm) {
+        ImGui::OpenPopup("Clear Buffer?");
+    }
+
+    if (ImGui::BeginPopupModal("Clear Buffer?", NULL, ImGuiWindowFlags_AlwaysAutoResize)) {
+        ImGui::Text("This will delete the entire waveform.\nThis operation cannot be undone!\n\n");
+        if (ImGui::Button("OK", ImVec2(120, 0))) { ClearBuffer(); show_clear_confirm = false; ImGui::CloseCurrentPopup(); }
+        ImGui::SetItemDefaultFocus();
+        ImGui::SameLine();
+        if (ImGui::Button("Cancel", ImVec2(120, 0))) { show_clear_confirm = false; ImGui::CloseCurrentPopup(); }
+        ImGui::EndPopup();
+    }
 }
 
 void WaveEditor::DrawPlaybackControls() {
@@ -186,6 +237,13 @@ void WaveEditor::DrawPlaybackControls() {
     }
 
     ImGui::SameLine();
+    ImGui::Checkbox("Loop", &is_looping_);
+
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(100);
+    ImGui::SliderFloat("Vol", &playback_volume_, 0.0f, 1.0f);
+
+    ImGui::SameLine();
     float progress = buffer.empty() ? 0.0f : (float)audio_position_ / buffer.size();
     ImGui::ProgressBar(progress, ImVec2(-1, 0));
 }
@@ -193,14 +251,31 @@ void WaveEditor::DrawPlaybackControls() {
 void WaveEditor::DrawGenerationPanel() {
     auto presets = wave_generator_->GetPresetNames();
 
+    bool changed = false;
     if (ImGui::BeginCombo("Preset", current_preset_.c_str())) {
         for (int i = 0; i < presets.size(); i++) {
             bool is_selected = (current_preset_ == presets[i]);
             if (ImGui::Selectable(presets[i].c_str(), is_selected)) {
                 current_preset_ = presets[i];
+                changed = true;
             }
         }
         ImGui::EndCombo();
+    }
+
+    // Performance Parameters
+    SynthPreset* p = wave_generator_->GetPresetMutable(current_preset_);
+    if (p) {
+        ImGui::Separator();
+        ImGui::Text("Synth Parameters");
+        if (ImGui::SliderFloat("Cutoff", &p->filter.cutoff, 20.0f, 10000.0f)) changed = true;
+        if (ImGui::SliderFloat("Resonance", &p->filter.resonance, 0.1f, 10.0f)) changed = true;
+        if (ImGui::SliderFloat("Env Mod", &p->filter.env_mod, 0.0f, 2.0f)) changed = true;
+        if (ImGui::SliderFloat("Decay", &p->envelope.decay, 0.01f, 2.0f)) changed = true;
+
+        if (changed && !sequence_notes_.empty()) {
+            UpdateSequenceFromGrid();
+        }
     }
 
     // Root Note Dropdown
@@ -218,13 +293,26 @@ void WaveEditor::DrawGenerationPanel() {
     }
 
     // Scale Type Dropdown
-    static const char* scale_types[] = { "major", "minor", "pentatonic", "chromatic", "phrygian", "lydian" };
+    static const char* scale_types[] = { "major", "minor", "pentatonic", "chromatic", "phrygian", "lydian", "acid" };
     static int current_scale_idx = 0;
     if (ImGui::BeginCombo("Scale/Chord", scale_types[current_scale_idx])) {
-        for (int n = 0; n < 6; n++) {
+        for (int n = 0; n < 7; n++) {
             bool is_selected = (current_scale_idx == n);
             if (ImGui::Selectable(scale_types[n], is_selected)) {
                 current_scale_idx = n;
+            }
+        }
+        ImGui::EndCombo();
+    }
+
+    // Arpeggio Mode Dropdown
+    static const char* arp_modes[] = { "up", "down", "updown", "random" };
+    static int current_arp_mode_idx = 0;
+    if (ImGui::BeginCombo("Arp Mode", arp_modes[current_arp_mode_idx])) {
+        for (int n = 0; n < 4; n++) {
+            bool is_selected = (current_arp_mode_idx == n);
+            if (ImGui::Selectable(arp_modes[n], is_selected)) {
+                current_arp_mode_idx = n;
             }
         }
         ImGui::EndCombo();
@@ -244,12 +332,14 @@ void WaveEditor::DrawGenerationPanel() {
     ImGui::SliderFloat("Tempo", &tempo, 40.0f, 240.0f);
 
     if (ImGui::Button("Generate Wave")) {
+        PushHistory("Generate Wave");
         GenerateWaveform(current_preset_, WaveGenerator::NoteToFrequency(std::string(note_input_) + std::to_string(generation_octave_)), generation_duration_, generation_velocity_);
     }
 
     ImGui::SameLine();
     if (ImGui::Button("Arpeggio")) {
-        GenerateArpeggio(current_preset_, note_input_, scale_types[current_scale_idx], generation_octave_, tempo);
+        std::string full_type = std::string(scale_types[current_scale_idx]) + " " + arp_modes[current_arp_mode_idx];
+        GenerateArpeggio(current_preset_, note_input_, full_type, generation_octave_, tempo);
     }
 
     ImGui::SameLine();
@@ -306,7 +396,7 @@ void WaveEditor::DrawSequenceGrid() {
                 draw_list->AddRectFilled(p0, p1, col);
 
                 ImGui::SetCursorScreenPos(p0);
-                char label[32]; sprintf(label, "##c%d_%d", i, pitch);
+                char label[32]; snprintf(label, sizeof(label), "##c%d_%d", i, pitch);
                 if (ImGui::InvisibleButton(label, ImVec2(cell_width, cell_height))) {
                     // Quick toggle logic could go here
                 }
@@ -331,6 +421,54 @@ void WaveEditor::DrawEffectsPanel() {
     ImGui::SameLine();
     if (ImGui::Button("Fade Out (0.5s)")) ApplyFade(false, 0.5f);
 
+    ImGui::Separator();
+    ImGui::Text("Auto-Slicer / Segments");
+    static float auto_slice_threshold = 0.1f;
+    static char export_base[64] = "segment";
+    ImGui::InputText("Base Filename", export_base, 64);
+    ImGui::SliderFloat("Threshold", &auto_slice_threshold, 0.001f, 0.5f);
+
+    if (ImGui::Button("Auto-Export Segments")) {
+        if (!buffer.empty()) {
+            std::vector<int> slice_points;
+            bool above = false;
+            int min_silence_samples = (int)(0.05f * sample_rate_);
+            int silence_counter = 0;
+
+            for (int i = 0; i < (int)buffer.size(); ++i) {
+                float abs_val = std::abs(buffer[i]);
+                if (!above && abs_val > auto_slice_threshold) {
+                    slice_points.push_back(i);
+                    above = true;
+                    silence_counter = 0;
+                } else if (above && abs_val < auto_slice_threshold) {
+                    silence_counter++;
+                    if (silence_counter > min_silence_samples) {
+                        above = false;
+                        slice_points.push_back(i); // End of segment
+                    }
+                }
+            }
+            if (above) slice_points.push_back((int)buffer.size());
+
+            // Export each pair of points
+            for (size_t i = 0; i + 1 < slice_points.size(); i += 2) {
+                int start = slice_points[i];
+                int end = slice_points[i+1];
+                std::vector<float> segment(buffer.begin() + start, buffer.begin() + end);
+
+                char filename[128];
+                snprintf(filename, sizeof(filename), "%s-%d.wav", export_base, (int)(i/2));
+
+                // Temporarily swap buffer to reuse SaveAsWAV logic
+                std::vector<float> original = buffer;
+                buffer = segment;
+                SaveAsWAV(filename);
+                buffer = original;
+            }
+        }
+    }
+
     if (ImGui::Button("Add 1s Silence")) AddSilence(1.0f);
 }
 
@@ -349,21 +487,106 @@ void WaveEditor::GenerateWaveform(const std::string& preset, float freq, float d
     audio_position_ = 0;
 }
 
+void WaveEditor::HandleShortcuts() {
+    if (ImGui::IsAnyItemActive()) return;
+
+    ImGuiIO& io = ImGui::GetIO();
+
+    if (ImGui::IsKeyPressed(ImGuiKey_Q)) exit(0);
+    if (ImGui::IsKeyPressed(ImGuiKey_U)) Undo();
+    if (ImGui::IsKeyPressed(ImGuiKey_R)) Redo();
+    if (ImGui::IsKeyPressed(ImGuiKey_X)) Cut();
+    if (ImGui::IsKeyPressed(ImGuiKey_Y)) Copy();
+    if (ImGui::IsKeyPressed(ImGuiKey_P)) Paste();
+    if (ImGui::IsKeyPressed(ImGuiKey_N)) NewFromClipboard();
+    if (ImGui::IsKeyPressed(ImGuiKey_V)) is_visual_mode_ = !is_visual_mode_;
+    if (ImGui::IsKeyPressed(ImGuiKey_Space)) {
+        if (is_playing_) StopPlayback(); else StartPlayback();
+    }
+}
+
+void WaveEditor::PushHistory(const std::string& description) {
+    if (!buffer.empty()) {
+        history_manager_->PushState(buffer, description);
+    }
+}
+
+void WaveEditor::Undo() {
+    auto state = history_manager_->Undo();
+    if (state) {
+        buffer = state->buffer;
+        audio_position_ = 0;
+    }
+}
+
+void WaveEditor::Redo() {
+    auto state = history_manager_->Redo();
+    if (state) {
+        buffer = state->buffer;
+        audio_position_ = 0;
+    }
+}
+
+void WaveEditor::NewFromClipboard() {
+    if (clipboard_.empty()) return;
+    PushHistory("New From Clipboard");
+    buffer = clipboard_;
+    selectedRegionStart = -1;
+    selectedRegionEnd = -1;
+    audio_position_ = 0;
+}
+
 void WaveEditor::GenerateArpeggio(const std::string& preset, const std::string& root, const std::string& type, int oct, float tempo) {
+    PushHistory("Generate Arpeggio");
     grid_tempo_ = tempo;
     float note_dur = 60.0f / tempo / 2.0f;
-    sequence_notes_ = WaveGenerator::CreateScale(root, type, oct, note_dur);
-    for (size_t i = 0; i < sequence_notes_.size(); ++i) {
-        sequence_notes_[i].start_time = i * note_dur;
-        sequence_notes_[i].duration = note_dur * 0.9f;
+
+    // We use the generator's internal buffer logic to fill our sequence_notes_
+    // This ensures modes like "random" or "updown" are captured for the grid
+    std::vector<float> tmp = wave_generator_->GenerateArpeggioBuffer(preset, root, type, oct, tempo, sample_rate_);
+
+    // To keep the grid in sync, we need the NoteInfo.
+    // For now, let's manually replicate the logic so the Grid matches the generated sound.
+    std::string clean_type = type;
+    size_t space = clean_type.find(' ');
+    std::string mode = "up";
+    if (space != std::string::npos) {
+        mode = clean_type.substr(space + 1);
+        clean_type = clean_type.substr(0, space);
     }
-    grid_steps_ = sequence_notes_.size();
+
+    std::vector<int> intervals;
+    if (clean_type == "minor") intervals = {0, 3, 7, 10, 12, 15, 19};
+    else if (clean_type == "major") intervals = {0, 4, 7, 11, 12, 16, 19};
+    else if (clean_type == "pentatonic") intervals = {0, 2, 4, 7, 9, 12};
+    else if (clean_type == "acid") intervals = {0, 0, 12, 0, 7, 0, 12, 12, 24, 12, 0};
+    else intervals = {0, 4, 7, 12};
+
+    if (mode == "down") std::reverse(intervals.begin(), intervals.end());
+    else if (mode == "updown") {
+        auto rev = intervals; std::reverse(rev.begin(), rev.end());
+        if (rev.size() > 2) intervals.insert(intervals.end(), rev.begin() + 1, rev.end() - 1);
+    }
+
+    float root_f = WaveGenerator::NoteToFrequency(root + std::to_string(oct));
+    sequence_notes_.clear();
+    for (size_t i = 0; i < 16; ++i) {
+        NoteInfo n;
+        int idx = i % intervals.size();
+        n.frequency = root_f * std::pow(2.0f, intervals[idx] / 12.0f);
+        n.duration = note_dur * 0.9f;
+        n.velocity = (i % 4 == 0) ? 1.0f : 0.7f;
+        n.start_time = i * note_dur;
+        sequence_notes_.push_back(n);
+    }
+    grid_steps_ = 16;
 
     buffer = wave_generator_->GenerateFromSequence(preset, sequence_notes_, sample_rate_);
     audio_position_ = 0;
 }
 
 void WaveEditor::GenerateEuclidean(const std::string& preset, const std::string& root, const std::string& type, int oct, int steps, int pulses, float tempo) {
+    PushHistory("Generate Euclidean");
     grid_tempo_ = tempo;
     grid_steps_ = steps;
 
@@ -391,8 +614,44 @@ void WaveEditor::GenerateEuclidean(const std::string& preset, const std::string&
 void WaveEditor::ClearBuffer() {
     StopPlayback();
     buffer.clear();
+    sequence_notes_.clear();
     selectedRegionStart = -1;
     selectedRegionEnd = -1;
+}
+
+bool WaveEditor::HasSelection() const {
+    return selectedRegionStart != -1 && selectedRegionEnd != -1 && selectedRegionStart != selectedRegionEnd;
+}
+
+void WaveEditor::Copy() {
+    if (!HasSelection()) return;
+    int start = std::min(selectedRegionStart, selectedRegionEnd);
+    int end = std::max(selectedRegionStart, selectedRegionEnd);
+    clipboard_.assign(buffer.begin() + start, buffer.begin() + end);
+}
+
+void WaveEditor::Paste() {
+    if (clipboard_.empty()) return;
+    PushHistory("Paste");
+
+    if (HasSelection()) {
+        int start = std::min(selectedRegionStart, selectedRegionEnd);
+        int end = std::max(selectedRegionStart, selectedRegionEnd);
+        buffer.erase(buffer.begin() + start, buffer.begin() + end);
+        buffer.insert(buffer.begin() + start, clipboard_.begin(), clipboard_.end());
+    } else {
+        int pos = (selectedRegionStart == -1) ? (int)buffer.size() : selectedRegionStart;
+        buffer.insert(buffer.begin() + pos, clipboard_.begin(), clipboard_.end());
+    }
+    audio_position_ = 0;
+}
+
+void WaveEditor::ReverseSelection() {
+    if (!HasSelection()) return;
+    PushHistory("Reverse Selection");
+    int start = std::min(selectedRegionStart, selectedRegionEnd);
+    int end = std::max(selectedRegionStart, selectedRegionEnd);
+    std::reverse(buffer.begin() + start, buffer.begin() + end);
 }
 
 void WaveEditor::Normalize() {
@@ -423,13 +682,64 @@ void WaveEditor::ApplyFade(bool fadeIn, float duration) {
 }
 
 void WaveEditor::Trim() {
-    if (selectedRegionStart == -1 || selectedRegionEnd == -1) return;
+    if (!HasSelection()) return;
     int start = std::min(selectedRegionStart, selectedRegionEnd);
     int end = std::max(selectedRegionStart, selectedRegionEnd);
     std::vector<float> new_b(buffer.begin() + start, buffer.begin() + end);
     buffer = new_b;
     selectedRegionStart = -1;
     selectedRegionEnd = -1;
+    audio_position_ = 0;
+}
+
+void WaveEditor::Cut() {
+    if (!HasSelection()) return;
+    Copy(); // Copy to clipboard first
+    int start = std::min(selectedRegionStart, selectedRegionEnd);
+    int end = std::max(selectedRegionStart, selectedRegionEnd);
+    buffer.erase(buffer.begin() + start, buffer.begin() + end);
+    selectedRegionStart = -1;
+    selectedRegionEnd = -1;
+    audio_position_ = 0;
+}
+
+void WaveEditor::Slice() {
+    // Basic slice: split at current selection start or current play head
+    if (selectedRegionStart != -1) {
+        // Implementation depends on multi-track/clip logic,
+        // for now we just trim to selection as a "slice" action
+        Trim();
+    }
+}
+
+void WaveEditor::SliceByThreshold(float threshold) {
+    if (buffer.empty()) return;
+
+    std::vector<int> slice_points;
+    bool above = false;
+    int min_silence_samples = (int)(0.05f * sample_rate_); // 50ms min gap
+    int silence_counter = 0;
+
+    for (int i = 0; i < (int)buffer.size(); ++i) {
+        float abs_val = std::abs(buffer[i]);
+        if (!above && abs_val > threshold) {
+            slice_points.push_back(i);
+            above = true;
+            silence_counter = 0;
+        } else if (above && abs_val < threshold) {
+            silence_counter++;
+            if (silence_counter > min_silence_samples) {
+                above = false;
+            }
+        }
+    }
+
+    if (!slice_points.empty()) {
+        // For this standalone editor, we'll select the first detected slice
+        selectedRegionStart = slice_points[0];
+        selectedRegionEnd = (slice_points.size() > 1) ? slice_points[1] : (int)buffer.size();
+        std::cout << "Detected " << slice_points.size() << " slices. Selected first." << std::endl;
+    }
 }
 
 void WaveEditor::AddSilence(float duration, bool atStart) {
@@ -443,33 +753,37 @@ void WaveEditor::SaveAsWAV(const std::string& filename) {
     std::ofstream file(filename, std::ios::binary);
     if (!file.is_open()) return;
 
-    int32_t dataSize = buffer.size() * 2;
+    int32_t dataSize = (int32_t)(buffer.size() * 2);
     int32_t fileSize = 36 + dataSize;
     int16_t numChannels = 1;
     int32_t sampleRate = (int32_t)sample_rate_;
-    int32_t byteRate = sampleRate * numChannels * 2;
-    int16_t blockAlign = numChannels * 2;
     int16_t bitsPerSample = 16;
+    int32_t byteRate = sampleRate * numChannels * (bitsPerSample / 8);
+    int16_t blockAlign = numChannels * (bitsPerSample / 8);
 
-    file << "RIFF";
-    file.write((char*)&fileSize, 4);
-    file << "WAVEfmt ";
+    file.write("RIFF", 4);
+    file.write(reinterpret_cast<const char*>(&fileSize), 4);
+    file.write("WAVE", 4);
+    file.write("fmt ", 4);
+
     int32_t fmtSize = 16;
-    file.write((char*)&fmtSize, 4);
+    file.write(reinterpret_cast<const char*>(&fmtSize), 4);
     int16_t format = 1; // PCM
-    file.write((char*)&format, 2);
-    file.write((char*)&numChannels, 2);
-    file.write((char*)&sampleRate, 4);
-    file.write((char*)&byteRate, 4);
-    file.write((char*)&blockAlign, 2);
-    file.write((char*)&bitsPerSample, 2);
-    file << "data";
-    file.write((char*)&dataSize, 4);
+    file.write(reinterpret_cast<const char*>(&format), 2);
+    file.write(reinterpret_cast<const char*>(&numChannels), 2);
+    file.write(reinterpret_cast<const char*>(&sampleRate), 4);
+    file.write(reinterpret_cast<const char*>(&byteRate), 4);
+    file.write(reinterpret_cast<const char*>(&blockAlign), 2);
+    file.write(reinterpret_cast<const char*>(&bitsPerSample), 2);
+
+    file.write("data", 4);
+    file.write(reinterpret_cast<const char*>(&dataSize), 4);
 
     for (float s : buffer) {
-        int16_t sample = (int16_t)(std::clamp(s, -1.0f, 1.0f) * 32767.0f);
-        file.write((char*)&sample, 2);
+        int16_t sample = static_cast<int16_t>(std::clamp(s, -1.0f, 1.0f) * 32767.0f);
+        file.write(reinterpret_cast<const char*>(&sample), 2);
     }
+    file.close();
 }
 
 // Audio Implementation
@@ -500,11 +814,22 @@ void WaveEditor::AudioCallback(void* userdata, Uint8* stream, int len) {
     int num_samples = len / sizeof(float);
 
     for (int i = 0; i < num_samples; i++) {
-        if (editor->is_playing_ && editor->audio_position_ < editor->buffer.size()) {
-            output[i] = editor->buffer[editor->audio_position_++] * editor->playback_volume_;
+        if (editor->is_playing_ && !editor->buffer.empty()) {
+            if (editor->audio_position_ >= editor->buffer.size()) {
+                if (editor->is_looping_) {
+                    editor->audio_position_ = 0;
+                } else {
+                    editor->is_playing_ = false;
+                }
+            }
+
+            if (editor->is_playing_) {
+                output[i] = editor->buffer[editor->audio_position_++] * editor->playback_volume_;
+            } else {
+                output[i] = 0.0f;
+            }
         } else {
             output[i] = 0.0f;
-            if (editor->is_playing_) editor->is_playing_ = false;
         }
     }
 }
