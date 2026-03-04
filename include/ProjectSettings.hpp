@@ -87,10 +87,26 @@ struct UpnPreset {
     ProjectTrack engine_settings;
 };
 
+// Represents a frozen pattern or loop block
+struct MidiBlock {
+    std::string name;
+    std::vector<ProjectTrack> tracks; // Snapshot of the 4 tracks
+    int length_steps = 16;
+    float tempo = 120.0f;
+};
+
 struct ProjectData {
     ProjectMetadata metadata;
     ProjectSettings settings;
+
+    // 4 Parallel Voices/Tracks
     std::vector<ProjectTrack> tracks;
+    float track_mix[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+    bool track_muted[4] = { false, false, false, false };
+
+    // Arrangement
+    std::vector<MidiBlock> blocks;
+    std::vector<int> arranger_timeline; // Sequence of block indices
 
     // Compact Sequence Storage (MIDI-ready)
     std::map<int, MidiSysExPatch> track_patches; // track_id -> patch

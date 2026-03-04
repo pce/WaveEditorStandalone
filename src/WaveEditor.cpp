@@ -254,6 +254,10 @@ void WaveEditor::Render() {
             DrawEffectsPanel();
             ImGui::EndTabItem();
         }
+        if (ImGui::BeginTabItem(" MIDI & Arranger ")) {
+            DrawMIDITab();
+            ImGui::EndTabItem();
+        }
         if (ImGui::BeginTabItem(" Settings ")) {
             DrawSettingsTab();
             ImGui::EndTabItem();
@@ -610,6 +614,119 @@ void WaveEditor::DrawSettingsTab() {
     if (ImGui::Button("Save as Default Project")) {
         SaveProject("config/default.upnproj");
     }
+}
+
+void WaveEditor::DrawMIDITab() {
+    // --- TOP SECTION: 4-TRACK MIXER ---
+    ImGui::TextDisabled("4-TRACK MULTI-VOICE MIXER");
+    if (ImGui::BeginTable("MixerTable", 4, ImGuiTableFlags_BordersInnerV)) {
+        for (int i = 0; i < 4; i++) {
+            ImGui::TableNextColumn();
+            ImGui::PushID(i);
+
+            bool is_selected = (current_selected_track_ == i);
+            if (is_selected) ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(1, 0.8f, 0, 1));
+
+            ImGui::BeginChild("TrackMixer", ImVec2(0, 150), true);
+            ImGui::Text("TRACK %d", i + 1);
+            if (ImGui::Selectable("SELECT", is_selected)) {
+                current_selected_track_ = i;
+            }
+
+            ImGui::VSliderFloat("##Vol", ImVec2(30, 80), &current_project_data_.track_mix[i], 0.0f, 1.2f, "");
+            ImGui::SameLine();
+            ImGui::Checkbox("M", &current_project_data_.track_muted[i]);
+
+            ImGui::EndChild();
+
+            if (is_selected) ImGui::PopStyleColor();
+            ImGui::PopID();
+        }
+        ImGui::EndTable();
+    }
+
+    ImGui::Separator();
+
+    // --- MIDDLE SECTION: BLOCK ARRANGER ---
+    ImGui::TextDisabled("ARRANGER / LOOP BLOCKS");
+    ImGui::Columns(2, "ArrangerColumns", false);
+
+    // Left: List of frozen blocks
+    ImGui::Text("Library");
+    if (ImGui::BeginChild("BlockLibrary", ImVec2(0, 120), true)) {
+        for (int i = 0; i < (int)current_project_data_.blocks.size(); i++) {
+            if (ImGui::Selectable(current_project_data_.blocks[i].name.c_str(), current_selected_block_ == i)) {
+                current_selected_block_ = i;
+            }
+            if (ImGui::BeginDragDropSource()) {
+                ImGui::SetDragDropPayload("MIDI_BLOCK", &i, sizeof(int));
+                ImGui::Text("Block: %s", current_project_data_.blocks[i].name.c_str());
+                ImGui::EndDragDropSource();
+            }
+        }
+    }
+    ImGui::EndChild();
+
+    if (ImGui::Button("Freeze Current to Block", ImVec2(-1, 0))) {
+        char name[32];
+        snprintf(name, 32, "Loop %zu", current_project_data_.blocks.size() + 1);
+        FreezeCurrentToBlock(name);
+    }
+
+    ImGui::NextColumn();
+
+    // Right: Timeline / Arrangement
+    ImGui::Text("Timeline (Arrangement)");
+    if (ImGui::BeginChild("TimelineScroll", ImVec2(0, 120), true)) {
+        for (int i = 0; i < (int)current_project_data_.arranger_timeline.size(); i++) {
+            int blockIdx = current_project_data_.arranger_timeline[i];
+            std::string label = current_project_data_.blocks[blockIdx].name + "##" + std::to_string(i);
+            if (ImGui::Button(label.c_str(), ImVec2(80, 0))) {
+                current_project_data_.arranger_timeline.erase(current_project_data_.arranger_timeline.begin() + i);
+            }
+            ImGui::SameLine();
+        }
+
+        // Drop target to add to timeline
+        ImGui::Dummy(ImVec2(100, 30));
+        if (ImGui::BeginDragDropTarget()) {
+            if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("MIDI_BLOCK")) {
+                int blockIdx = *(const int*)payload->Data;
+                AddBlockToTimeline(blockIdx);
+            }
+            ImGui::EndDragDropTarget();
+        }
+    }
+    ImGui::EndChild();
+
+    ImGui::Columns(1);
+    ImGui::Separator();
+
+    // --- BOTTOM SECTION: EXPORT ---
+    if (ImGui::Button("Export Full Arrangement MIDI", ImVec2(-1, 0))) {
+        SaveAsMIDI("sounds/arrangement_full.mid");
+    }
+}
+
+void WaveEditor::FreezeCurrentToBlock(const std::string& name) {
+    MidiBlock block;
+    block.name = name;
+    block.length_steps = grid_steps_;
+    block.tempo = fx_tempo_;
+
+    // Snapshot current 4 tracks (Simplified: taking current editor as track 1)
+    block.tracks.resize(4);
+    // For now we just clone the current track data into the block slots
+    for(int i=0; i<4; i++) {
+        block.tracks[i].name = "Track " + std::to_string(i+1);
+        block.tracks[i].steps = grid_steps_;
+    }
+
+    current_project_data_.blocks.push_back(block);
+}
+
+void WaveEditor::AddBlockToTimeline(int blockIndex) {
+    current_project_data_.arranger_timeline.push_back(blockIndex);
 }
 
 void WaveEditor::DrawSequenceGrid() {

@@ -62,6 +62,7 @@ public:
     // Tab drawing methods
     void DrawPresetsTab();
     void DrawSettingsTab();
+    void DrawMIDITab();
 
     // Project Persistence
     bool LoadProject(const std::string& filePath);
@@ -120,11 +121,21 @@ private:
     bool fx_quantize_ = false;
     float fx_gain_db_ = 0.0f;
 
+    // Multi-Track / Arranger State
+    int current_selected_track_ = 0;
+    int current_selected_block_ = -1;
+    bool is_sequencer_running_ = false;
+
     // Project Data
     ProjectData current_project_data_;
 
     // MIDI / SysEx Data
     std::map<int, std::vector<uint8_t>> track_sysex_cache_;
+
+    // Helper methods for Arranger
+    void AddBlockToTimeline(int blockIndex);
+    void RemoveBlockFromTimeline(int timelineIndex);
+    void FreezeCurrentToBlock(const std::string& name);
 
     // Generation status
     bool last_generation_success_;
