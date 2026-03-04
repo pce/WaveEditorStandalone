@@ -14,6 +14,14 @@ struct ProjectMetadata {
     double modified = 0.0;
 };
 
+// Compact MIDI SysEx / Patch definition for hardware-like initialization
+struct MidiSysExPatch {
+    uint8_t manufacturer_id = 0x7D; // Educational/Research
+    uint8_t model_id = 0x01;
+    std::vector<uint8_t> data;     // Raw patch data for FM/Subtractive params
+    uint8_t program_change = 0;    // Standard MIDI Program Change
+};
+
 enum class UITheme {
     DARK_MODERN,
     EARTH_TONES_DARK,
@@ -84,6 +92,8 @@ struct ProjectData {
     ProjectSettings settings;
     std::vector<ProjectTrack> tracks;
 
+    // Compact Sequence Storage (MIDI-ready)
+    std::map<int, MidiSysExPatch> track_patches; // track_id -> patch
     int grid_tempo = 120;
     int grid_resolution = 16;
 };

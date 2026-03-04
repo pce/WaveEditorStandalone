@@ -7,6 +7,8 @@
 #define MINIAUDIO_IMPLEMENTATION
 #include "miniaudio.h"
 #include <algorithm>
+#include <map>
+#include <cstdint>
 #include <cmath>
 #include <fstream>
 #include <iostream>
@@ -258,6 +260,12 @@ void WaveEditor::Render() {
         }
         if (ImGui::BeginTabItem(" Export ")) {
             DrawExportPanel();
+            if (ImGui::Button("Export Compact MIDI (with SysEx Init)", ImVec2(-1, 0))) {
+                std::string midiPath = "sounds/sequence.mid";
+                if (SaveAsMIDI(midiPath)) {
+                    std::cout << "MIDI Exported to: " << midiPath << std::endl;
+                }
+            }
             ImGui::EndTabItem();
         }
         ImGui::EndTabBar();
@@ -692,6 +700,87 @@ void WaveEditor::UpdateSequenceFromGrid() {
     if (sequence_notes_.empty()) return;
     buffer = wave_generator_->GenerateFromSequence(current_preset_, sequence_notes_, sample_rate_);
     audio_position_ = 0;
+}
+
+std::vector<uint8_t> WaveEditor::GenerateSysExForPreset(const std::string& presetName) {
+    SynthPreset* p = wave_generator_->GetPresetMutable(presetName);
+    if (!p) return {};
+
+    // Custom SysEx Format: F0 [ID] [MODEL] [TYPE1] [TYPE2] [MIX] [DETUNE] [A] [D] [S] [R] [CUT] [RES] F7
+    std::vector<uint8_t> sysex;
+    sysex.push_back(0xF0); // System Exclusive Start
+    sysex.push_back(0x7D); // Manufacturer ID (Educational/Research)
+    sysex.push_back(0x01); // Model ID
+    sysex.push_back((uint8_t)p->osc1_type);
+    sysex.push_back((uint8_t)p->osc2_type);
+    sysex.push_back((uint8_t)(p->osc_mix * 127.0f));
+    sysex.push_back((uint8_t)(p->detune * 1270.0f)); // Scaled detune
+    sysex.push_back((uint8_t)(p->envelope.attack * 127.0f));
+    sysex.push_back((uint8_t)(p->envelope.decay * 127.0f));
+    sysex.push_back((uint8_t)(p->envelope.sustain * 127.0f));
+    sysex.push_back((uint8_t)(p->envelope.release * 127.0f));
+    sysex.push_back((uint8_t)(std::clamp(p->filter.cutoff / 80.0f, 0.0f, 127.0f)));
+    sysex.push_back((uint8_t)(p->filter.resonance * 12.0f));
+    sysex.push_back(0xF7); // End of Exclusive
+    return sysex;
+}
+
+bool WaveEditor::SaveAsMIDI(const std::string& filePath) {
+    std::ofstream file(filePath, std::ios::binary);
+    if (!file.is_open()) return false;
+
+    // --- MIDI HEADER ---
+    file.write("MThd", 4);
+    uint32_t headerLen = 0x06000000; // Big-endian 6
+    file.write((char*)&headerLen, 4);
+    uint16_t format = 0x0000; // Single track format
+    file.write((char*)&format, 2);
+    uint16_t numTracks = 0x0100; // Big-endian 1
+    file.write((char*)&numTracks, 2);
+    uint16_t division = 0xC001; // 480 PPQ (Big-endian 0x01E0) - using 0x1E0
+    uint16_t ppq = 0xE001; // Swapped for endianness
+    file.write((char*)&ppq, 2);
+
+    // --- TRACK HEADER ---
+    file.write("MTrk", 4);
+    std::vector<uint8_t> trackData;
+
+    // 1. Initial SysEx for Patch (Time 0)
+    std::vector<uint8_t> sysex = GenerateSysExForPreset(current_preset_);
+    trackData.push_back(0x00); // Delta time 0
+    trackData.push_back(0xF0); // SysEx
+    trackData.push_back((uint8_t)sysex.size() - 1); // Length (excluding F0)
+    for(size_t i=1; i<sysex.size(); ++i) trackData.push_back(sysex[i]);
+
+    // 2. Note Sequence
+    for (const auto& note : sequence_notes_) {
+        // Simple delta time conversion (very simplified for this export)
+        trackData.push_back(0x00); // Delta 0
+        trackData.push_back(0x90); // Note On Channel 1
+        trackData.push_back((uint8_t)WaveGenerator::NoteToFrequency(std::string(note_input_) + "4")); // Note number placeholder
+        trackData.push_back((uint8_t)(note.velocity * 127.0f));
+
+        // Note Off (Delta time based on duration)
+        trackData.push_back(0x81); // Variable length delta (Simplified: 128 ticks)
+        trackData.push_back(0x00);
+        trackData.push_back(0x80); // Note Off
+        trackData.push_back((uint8_t)WaveGenerator::NoteToFrequency(std::string(note_input_) + "4"));
+        trackData.push_back(0x00);
+    }
+
+    // End of Track
+    trackData.push_back(0x00);
+    trackData.push_back(0xFF);
+    trackData.push_back(0x2F);
+    trackData.push_back(0x00);
+
+    uint32_t trackLen = (uint32_t)trackData.size();
+    // Swap endianness for track length
+    uint32_t trackLenBE = ((trackLen>>24)&0xff) | ((trackLen<<8)&0xff0000) | ((trackLen>>8)&0xff00) | ((trackLen<<24)&0xff000000);
+    file.write((char*)&trackLenBE, 4);
+    file.write((char*)trackData.data(), trackData.size());
+
+    return true;
 }
 
 bool WaveEditor::LoadProject(const std::string& filePath) {

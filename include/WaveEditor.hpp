@@ -55,6 +55,10 @@ public:
     void GenerateEuclidean(const std::string& preset, const std::string& root_note, const std::string& scale_type, int octave, int steps, int pulses, float tempo);
     void UpdateSequenceFromGrid();
 
+    // MIDI / SysEx Support
+    bool SaveAsMIDI(const std::string& filePath);
+    std::vector<uint8_t> GenerateSysExForPreset(const std::string& presetName);
+
     // Tab drawing methods
     void DrawPresetsTab();
     void DrawSettingsTab();
@@ -118,6 +122,9 @@ private:
 
     // Project Data
     ProjectData current_project_data_;
+
+    // MIDI / SysEx Data
+    std::map<int, std::vector<uint8_t>> track_sysex_cache_;
 
     // Generation status
     bool last_generation_success_;
