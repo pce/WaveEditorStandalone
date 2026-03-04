@@ -87,12 +87,24 @@ void WaveEditor::ApplyTheme() {
     ImGuiStyle& style = ImGui::GetStyle();
     ImVec4* colors = style.Colors;
 
-    style.WindowRounding = 4.0f;
+    style.WindowRounding = 6.0f;
+    style.ChildRounding = 3.0f;
     style.FrameRounding = 3.0f;
-    style.GrabRounding = 3.0f;
-    style.ScrollbarRounding = 3.0f;
-    style.TabRounding = 3.0f;
-    style.WindowBorderSize = 1.0f;
+    style.GrabRounding = 4.0f;
+    style.PopupRounding = 4.0f;
+    style.ScrollbarRounding = 9.0f;
+    style.TabRounding = 6.0f;
+    style.WindowBorderSize = 0.0f;
+    style.ChildBorderSize = 1.0f;
+    style.PopupBorderSize = 1.0f;
+    style.FrameBorderSize = 1.0f;
+    style.TabBorderSize = 1.0f;
+
+    style.ItemSpacing = ImVec2(3, 3); //  ImVec2(10, 6); // Better tab separation?
+
+    style.ItemInnerSpacing = ImVec2(6, 4);
+    style.WindowPadding = ImVec2(3, 3);
+    style.FramePadding = ImVec2(6, 4);
 
     // Dark Modern Theme
     colors[ImGuiCol_Text]                   = ImVec4(0.95f, 0.95f, 0.95f, 1.00f);
@@ -116,11 +128,16 @@ void WaveEditor::ApplyTheme() {
     colors[ImGuiCol_Header]                 = ImVec4(0.20f, 0.25f, 0.35f, 0.55f);
     colors[ImGuiCol_HeaderHovered]          = ImVec4(0.30f, 0.40f, 0.60f, 0.80f);
     colors[ImGuiCol_HeaderActive]           = ImVec4(0.40f, 0.50f, 0.80f, 1.00f);
-    colors[ImGuiCol_Tab]                    = ImVec4(0.10f, 0.10f, 0.15f, 0.86f);
-    colors[ImGuiCol_TabHovered]             = ImVec4(0.30f, 0.40f, 0.60f, 1.00f);
-    colors[ImGuiCol_TabActive]              = ImVec4(0.20f, 0.30f, 0.50f, 1.00f);
+
+    // Modern Tabs (Cleaner Separation)
+    colors[ImGuiCol_Tab]                    = ImVec4(0.12f, 0.12f, 0.15f, 1.00f);
+    colors[ImGuiCol_TabHovered]             = ImVec4(0.25f, 0.35f, 0.55f, 1.00f);
+    colors[ImGuiCol_TabActive]              = ImVec4(0.18f, 0.25f, 0.42f, 1.00f);
+    colors[ImGuiCol_TabUnfocused]           = ImVec4(0.08f, 0.08f, 0.10f, 1.00f);
+    colors[ImGuiCol_TabUnfocusedActive]     = ImVec4(0.12f, 0.12f, 0.15f, 1.00f);
     colors[ImGuiCol_PlotLines]              = ImVec4(0.00f, 0.80f, 1.00f, 1.00f);
     colors[ImGuiCol_PlotHistogram]          = ImVec4(0.00f, 0.80f, 1.00f, 1.00f);
+
 }
 
 void WaveEditor::Render() {
@@ -167,24 +184,24 @@ void WaveEditor::Render() {
     ImGui::Separator();
 
     // Bottom Panel with Tabs
-    if (ImGui::BeginTabBar("WaveEditorTabs")) {
-        if (ImGui::BeginTabItem("Assets")) {
+    if (ImGui::BeginTabBar("WaveEditorTabs", ImGuiTabBarFlags_None)) {
+        if (ImGui::BeginTabItem(" Assets ")) {
             assets_panel_->Render();
             ImGui::EndTabItem();
         }
-        if (ImGui::BeginTabItem("Generator")) {
+        if (ImGui::BeginTabItem(" Generator ")) {
             DrawGenerationPanel();
             ImGui::EndTabItem();
         }
-        if (ImGui::BeginTabItem("Sequence Grid")) {
+        if (ImGui::BeginTabItem(" Sequence Grid ")) {
             DrawSequenceGrid();
             ImGui::EndTabItem();
         }
-        if (ImGui::BeginTabItem("Effects")) {
+        if (ImGui::BeginTabItem(" Effects ")) {
             DrawEffectsPanel();
             ImGui::EndTabItem();
         }
-        if (ImGui::BeginTabItem("Export")) {
+        if (ImGui::BeginTabItem(" Export ")) {
             DrawExportPanel();
             ImGui::EndTabItem();
         }
@@ -266,8 +283,6 @@ void WaveEditor::DrawToolbar() {
     ImGui::Separator();
 
     // Global Sample Tools
-    ImGui::Text("Global:");
-    ImGui::SameLine();
     if (ImGui::Button("Reverse All")) Reverse();
     ImGui::SameLine();
     if (ImGui::Button("Normalize All")) Normalize();
@@ -329,10 +344,14 @@ void WaveEditor::DrawGenerationPanel() {
     if (p) {
         ImGui::Separator();
         ImGui::Text("Synth Parameters");
-        if (ImGui::SliderFloat("Cutoff", &p->filter.cutoff, 20.0f, 10000.0f)) changed = true;
-        if (ImGui::SliderFloat("Resonance", &p->filter.resonance, 0.1f, 10.0f)) changed = true;
-        if (ImGui::SliderFloat("Env Mod", &p->filter.env_mod, 0.0f, 2.0f)) changed = true;
-        if (ImGui::SliderFloat("Decay", &p->envelope.decay, 0.01f, 2.0f)) changed = true;
+
+        if (ImGui::SliderFloat("Cutoff##Synth", &p->filter.cutoff, 20.0f, 10000.0f)) changed = true;
+
+        if (ImGui::SliderFloat("Resonance##Synth", &p->filter.resonance, 0.1f, 10.0f)) changed = true;
+
+        if (ImGui::SliderFloat("Env Mod##Synth", &p->filter.env_mod, 0.0f, 2.0f)) changed = true;
+
+        if (ImGui::SliderFloat("Decay##Synth", &p->envelope.decay, 0.01f, 2.0f)) changed = true;
 
         if (changed && !sequence_notes_.empty()) {
             UpdateSequenceFromGrid();
@@ -342,7 +361,7 @@ void WaveEditor::DrawGenerationPanel() {
     // Root Note Dropdown
     static const char* root_notes[] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
     static int current_root_idx = 0;
-    if (ImGui::BeginCombo("Root Note", root_notes[current_root_idx])) {
+    if (ImGui::BeginCombo("Root Note##Gen", root_notes[current_root_idx])) {
         for (int n = 0; n < 12; n++) {
             bool is_selected = (current_root_idx == n);
             if (ImGui::Selectable(root_notes[n], is_selected)) {
@@ -356,7 +375,7 @@ void WaveEditor::DrawGenerationPanel() {
     // Scale Type Dropdown
     static const char* scale_types[] = { "major", "minor", "pentatonic", "chromatic", "phrygian", "lydian", "acid" };
     static int current_scale_idx = 0;
-    if (ImGui::BeginCombo("Scale/Chord", scale_types[current_scale_idx])) {
+    if (ImGui::BeginCombo("Scale/Chord##Gen", scale_types[current_scale_idx])) {
         for (int n = 0; n < 7; n++) {
             bool is_selected = (current_scale_idx == n);
             if (ImGui::Selectable(scale_types[n], is_selected)) {
@@ -369,7 +388,7 @@ void WaveEditor::DrawGenerationPanel() {
     // Arpeggio Mode Dropdown
     static const char* arp_modes[] = { "up", "down", "updown", "random" };
     static int current_arp_mode_idx = 0;
-    if (ImGui::BeginCombo("Arp Mode", arp_modes[current_arp_mode_idx])) {
+    if (ImGui::BeginCombo("Arp Mode##Gen", arp_modes[current_arp_mode_idx])) {
         for (int n = 0; n < 4; n++) {
             bool is_selected = (current_arp_mode_idx == n);
             if (ImGui::Selectable(arp_modes[n], is_selected)) {
@@ -379,9 +398,9 @@ void WaveEditor::DrawGenerationPanel() {
         ImGui::EndCombo();
     }
 
-    ImGui::SliderInt("Octave", &generation_octave_, 0, 8);
-    ImGui::SliderFloat("Duration (s)", &generation_duration_, 0.1f, 5.0f);
-    ImGui::SliderFloat("Velocity", &generation_velocity_, 0.0f, 1.0f);
+    ImGui::SliderInt("Octave##Gen", &generation_octave_, 0, 8);
+    ImGui::SliderFloat("Duration (s)##Gen", &generation_duration_, 0.1f, 5.0f);
+    ImGui::SliderFloat("Velocity##Gen", &generation_velocity_, 0.0f, 1.0f);
 
     ImGui::Separator();
     ImGui::Text("Sequence / Pattern");
