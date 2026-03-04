@@ -35,9 +35,16 @@ int main(int argc, char* argv[]) {
     // If a project file is passed as an argument, load it, otherwise bootstrap
     bool loaded = false;
     if (argc > 1) {
-        if (player.LoadProject(argv[1])) {
+        std::string filePath = argv[1];
+        std::string ext = filePath.substr(filePath.find_last_of(".") + 1);
+        if (ext == "mid" || ext == "midi") {
+            if (player.LoadMIDI(filePath)) {
+                loaded = true;
+                std::cout << "Loaded MIDI Sequence: " << filePath << std::endl;
+            }
+        } else if (player.LoadProject(filePath)) {
             loaded = true;
-            std::cout << "Loaded project: " << argv[1] << std::endl;
+            std::cout << "Loaded project: " << filePath << std::endl;
         }
     }
 
@@ -94,7 +101,7 @@ int main(int argc, char* argv[]) {
         DrawText("UPN PROCEDURAL AUDIO ENGINE", 20, 18, 22, LIGHTGRAY);
 
         if (loaded) {
-            DrawText(TextFormat("PROJECT: %s", argv[1]), 20, 70, 18, SKYBLUE);
+            DrawText(TextFormat("SOURCE: %s", argv[1]), 20, 70, 18, SKYBLUE);
         } else {
             DrawText("MODE: PROCEDURAL BOOTSTRAP", 20, 70, 18, GOLD);
         }

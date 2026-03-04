@@ -823,23 +823,16 @@ std::vector<uint8_t> WaveEditor::GenerateSysExForPreset(const std::string& prese
     SynthPreset* p = wave_generator_->GetPresetMutable(presetName);
     if (!p) return {};
 
-    // Custom SysEx Format: F0 [ID] [MODEL] [TYPE1] [TYPE2] [MIX] [DETUNE] [A] [D] [S] [R] [CUT] [RES] F7
-    std::vector<uint8_t> sysex;
-    sysex.push_back(0xF0); // System Exclusive Start
-    sysex.push_back(0x7D); // Manufacturer ID (Educational/Research)
-    sysex.push_back(0x01); // Model ID
-    sysex.push_back((uint8_t)p->osc1_type);
-    sysex.push_back((uint8_t)p->osc2_type);
-    sysex.push_back((uint8_t)(p->osc_mix * 127.0f));
-    sysex.push_back((uint8_t)(p->detune * 1270.0f)); // Scaled detune
-    sysex.push_back((uint8_t)(p->envelope.attack * 127.0f));
-    sysex.push_back((uint8_t)(p->envelope.decay * 127.0f));
-    sysex.push_back((uint8_t)(p->envelope.sustain * 127.0f));
-    sysex.push_back((uint8_t)(p->envelope.release * 127.0f));
-    sysex.push_back((uint8_t)(std::clamp(p->filter.cutoff / 80.0f, 0.0f, 127.0f)));
-    sysex.push_back((uint8_t)(p->filter.resonance * 12.0f));
-    sysex.push_back(0xF7); // End of Exclusive
-    return sysex;
+    // Use the unified engine logic for SysEx generation
+    Upn::BassSynth tempSynth;
+    tempSynth.osc1_type = p->osc1_type;
+    tempSynth.osc2_type = p->osc2_type;
+    tempSynth.mix = p->osc_mix;
+    tempSynth.detune = p->detune;
+    tempSynth.envelope = p->envelope;
+    tempSynth.filter = p->filter;
+
+    return tempSynth.GenerateSysEx();
 }
 
 bool WaveEditor::SaveAsMIDI(const std::string& filePath) {
@@ -912,6 +905,28 @@ bool WaveEditor::LoadProject(const std::string& filePath) {
         if (line == "---SETTINGS---") { section = "SETTINGS"; continue; }
         if (line == "---TRACKS---") { section = "TRACKS"; continue; }
 
+        if (line.find("SYSEX=") == 0) {
+            std::string hex = line.substr(6);
+            std::vector<uint8_t> data;
+            for (size_t i = 0; i < hex.length(); i += 2) {
+                data.push_back((uint8_t)std::stoul(hex.substr(i, 2), nullptr, 16));
+            }
+            if (!current_preset_.empty()) {
+                auto* p = wave_generator_->GetPresetMutable(current_preset_);
+                if (p) {
+                    Upn::BassSynth temp;
+                    temp.ApplySysEx(data);
+                    p->osc1_type = temp.osc1_type;
+                    p->osc2_type = temp.osc2_type;
+                    p->osc_mix = temp.mix;
+                    p->detune = temp.detune;
+                    p->envelope = temp.envelope;
+                    p->filter = temp.filter;
+                }
+            }
+            continue;
+        }
+
         size_t sep = line.find('=');
         if (sep == std::string::npos) continue;
 
@@ -955,6 +970,17 @@ bool WaveEditor::SaveProject(const std::string& filePath) {
     file << "---TRACKS---\n";
     file << "grid_tempo=" << (int)fx_tempo_ << "\n";
     file << "grid_resolution=" << grid_steps_ << "\n";
+
+    if (!current_preset_.empty()) {
+        std::vector<uint8_t> sysex = GenerateSysExForPreset(current_preset_);
+        file << "SYSEX=";
+        for (uint8_t b : sysex) {
+            char buf[3];
+            snprintf(buf, 3, "%02X", b);
+            file << buf;
+        }
+        file << "\n";
+    }
 
     return true;
 }

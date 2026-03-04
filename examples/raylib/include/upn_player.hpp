@@ -31,6 +31,13 @@ struct Track {
         : name(n), synth(std::move(v)) {
         steps.resize(16);
     }
+
+    void ApplySysEx(const std::vector<uint8_t>& sysex) {
+        auto* bass = dynamic_cast<BassSynth*>(synth.get());
+        if (bass) {
+            bass->ApplySysEx(sysex);
+        }
+    }
 };
 
 class Player {
@@ -53,16 +60,71 @@ public:
 
     std::vector<Track>& GetTracks() { return tracks_; }
 
+    // Load MIDI file with embedded SysEx Patch
+    bool LoadMIDI(const std::string& path) {
+        std::ifstream file(path, std::ios::binary);
+        if (!file.is_open()) return false;
+
+        // Simple MIDI SMF Parser (MThd/MTrk)
+        char header[4];
+        file.read(header, 4);
+        if (strncmp(header, "MThd", 4) != 0) return false;
+
+        // Skip to MTrk
+        file.seekg(14, std::ios::beg);
+        file.read(header, 4);
+        if (strncmp(header, "MTrk", 4) != 0) return false;
+
+        uint32_t trackLen;
+        file.read((char*)&trackLen, 4); // Big-endian
+
+        tracks_.clear();
+        BootstrapDefaultTracks(); // Initialize the 4 voices
+
+        // Scan for SysEx (F0) and Note Ons (90)
+        uint8_t b;
+        while (file.read((char*)&b, 1)) {
+            if (b == 0xF0) { // SysEx Init
+                uint8_t len;
+                file.read((char*)&len, 1);
+                std::vector<uint8_t> sysex = {0xF0};
+                for(int i=0; i<len; ++i) {
+                    file.read((char*)&b, 1);
+                    sysex.push_back(b);
+                }
+                // Apply to all tracks for now (global init)
+                for(auto& t : tracks_) t.ApplySysEx(sysex);
+            }
+            // Add Note parsing logic here for full MIDI sequence playback
+        }
+        return true;
+    }
+
     // Load UPNPROJ settings and bootstrap tracks
     bool LoadProject(const std::string& path) {
         std::ifstream file(path);
         if (!file.is_open()) return false;
 
         tracks_.clear();
-        std::string line, section;
+        BootstrapDefaultTracks(); // Ensure we have tracks to apply data to
 
+        std::string line, section;
         while (std::getline(file, line)) {
             if (line.empty() || line[0] == '#') continue;
+
+            if (line.find("SYSEX=") == 0) {
+                std::string hex = line.substr(6);
+                std::vector<uint8_t> data;
+                for (size_t i = 0; i < hex.length(); i += 2) {
+                    data.push_back((uint8_t)std::stoul(hex.substr(i, 2), nullptr, 16));
+                }
+                // Apply SysEx to the lead synth track (usually Track 1)
+                if (tracks_.size() > 1) {
+                    tracks_[1].ApplySysEx(data);
+                }
+                continue;
+            }
+
             if (line.find("---") != std::string::npos) {
                 section = line;
                 continue;
@@ -81,11 +143,6 @@ public:
             else if (section == "---TRACKS---") {
                 if (key == "grid_tempo") tempo_ = std::stof(val);
             }
-        }
-
-        // Bootstrap basic Variation A (Kick + Bass) if empty
-        if (tracks_.empty()) {
-            BootstrapDefaultTracks();
         }
 
         return true;

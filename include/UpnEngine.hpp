@@ -135,6 +135,39 @@ public:
     void NoteOff() override { released = true; releaseTime = 0; }
     bool IsActive() const override { return active; }
 
+    void ApplySysEx(const std::vector<uint8_t>& sysex) {
+        if (sysex.size() < 13 || sysex[0] != 0xF0 || sysex.back() != 0xF7) return;
+        osc1_type = (OscType)sysex[3];
+        osc2_type = (OscType)sysex[4];
+        mix = sysex[5] / 127.0f;
+        detune = sysex[6] / 1270.0f;
+        envelope.attack = sysex[7] / 127.0f;
+        envelope.decay = sysex[8] / 127.0f;
+        envelope.sustain = sysex[9] / 127.0f;
+        envelope.release = sysex[10] / 127.0f;
+        filter.cutoff = sysex[11] * 80.0f;
+        filter.resonance = sysex[12] / 12.0f;
+    }
+
+    std::vector<uint8_t> GenerateSysEx() const {
+        std::vector<uint8_t> sysex;
+        sysex.push_back(0xF0);
+        sysex.push_back(0x7D);
+        sysex.push_back(0x01);
+        sysex.push_back((uint8_t)osc1_type);
+        sysex.push_back((uint8_t)osc2_type);
+        sysex.push_back((uint8_t)(mix * 127.0f));
+        sysex.push_back((uint8_t)(detune * 1270.0f));
+        sysex.push_back((uint8_t)(envelope.attack * 127.0f));
+        sysex.push_back((uint8_t)(envelope.decay * 127.0f));
+        sysex.push_back((uint8_t)(envelope.sustain * 127.0f));
+        sysex.push_back((uint8_t)(envelope.release * 127.0f));
+        sysex.push_back((uint8_t)(std::clamp(filter.cutoff / 80.0f, 0.0f, 127.0f)));
+        sysex.push_back((uint8_t)(filter.resonance * 12.0f));
+        sysex.push_back(0xF7);
+        return sysex;
+    }
+
     float NextSample(float sampleRate) override {
         if (!active) return 0.0f;
         float env = envelope.Process(time, 100.0f, released, releaseTime, sampleRate);
