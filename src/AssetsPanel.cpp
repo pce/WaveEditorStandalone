@@ -10,8 +10,7 @@
 namespace fs = std::filesystem;
 
 AssetsPanel::AssetsPanel()
-    : sequencer_ref_(nullptr)
-    , wave_editor_ref_(nullptr)
+    : wave_editor_ref_(nullptr)
     , root_path_("sounds")
     , current_directory_("sounds")
     , tree_panel_width_(250.0f)

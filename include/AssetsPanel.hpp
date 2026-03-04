@@ -8,11 +8,7 @@
 #include "imgui.h"
 
 // Forward declarations
-struct Track;
-struct Step;
-class Sequencer;
 class WaveEditor;
-class Project;
 
 // Asset view modes
 enum class AssetViewMode {
@@ -78,7 +74,6 @@ public:
     // Audio file operations
     void PlayAudioFile(const std::string& file_path);
     void LoadIntoWaveEditor(const std::string& file_path);
-    void AssignToStep(const std::string& file_path, int track_index, int step_index);
 
     // Selection and navigation
     std::string GetSelectedFile() const { return selected_file_path_; }
@@ -91,9 +86,7 @@ public:
     AssetViewMode GetViewMode() const { return current_view_mode_; }
 
     // Integration
-    void SetSequencerReference(Sequencer* sequencer) { sequencer_ref_ = sequencer; }
     void SetWaveEditorReference(WaveEditor* wave_editor) { wave_editor_ref_ = wave_editor; }
-    void SetProjectReference(Project* project) { project_ = project; }
 
     // File filtering
     void SetFileFilter(const std::string& filter) { file_filter_ = filter; }
@@ -105,9 +98,7 @@ public:
 
 private:
     // Core components
-    Sequencer* sequencer_ref_;
     WaveEditor* wave_editor_ref_;
-    Project* project_ = nullptr;
 
     // Directory structure
     std::shared_ptr<DirectoryNode> root_directory_;
@@ -205,7 +196,6 @@ private:
 
     // Drag and drop
     void HandleFileDragSource(const std::shared_ptr<AssetFile>& file);
-    void HandleStepDropTarget(int track_index, int step_index);
     void HandleDirectoryDropTarget(const std::string& target_dir);
 
     // Context menu actions

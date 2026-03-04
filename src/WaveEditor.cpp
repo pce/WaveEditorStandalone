@@ -10,6 +10,7 @@
 #include <cmath>
 #include <fstream>
 #include <iostream>
+#include <filesystem>
 #include <vector>
 
 WaveEditor::WaveEditor()
@@ -52,6 +53,14 @@ WaveEditor::~WaveEditor() {
 }
 
 void WaveEditor::Init() {
+    try {
+        if (!std::filesystem::exists("sounds")) {
+            std::filesystem::create_directories("sounds");
+        }
+    } catch (const std::exception& e) {
+        std::cerr << "Error creating sounds directory: " << e.what() << std::endl;
+    }
+
     InitAudio();
     ApplyTheme();
     assets_panel_->Init();
@@ -632,50 +641,50 @@ void WaveEditor::DrawEffectsPanel() {
         }
     }
 
-    ImGui::Separator();
-    ImGui::Text("Auto-Slicer / Segments");
-    static float auto_slice_threshold = 0.1f;
-    static char export_base[64] = "segment";
-    ImGui::InputText("Base Filename", export_base, 64);
-    ImGui::SliderFloat("Threshold", &auto_slice_threshold, 0.001f, 0.5f);
+    // --- SEGMENTATION ---
+    if (ImGui::CollapsingHeader("Auto-Slicer / Segmentation")) {
+        static float auto_slice_threshold = 0.1f;
+        static char export_base[64] = "segment";
+        ImGui::InputText("Base Filename", export_base, 64);
+        ImGui::SliderFloat("Threshold", &auto_slice_threshold, 0.001f, 0.5f);
 
-    if (ImGui::Button("Auto-Export Segments")) {
-        if (!buffer.empty()) {
-            std::vector<int> slice_points;
-            bool above = false;
-            int min_silence_samples = (int)(0.05f * sample_rate_);
-            int silence_counter = 0;
+        if (ImGui::Button("Auto-Export Segments", ImVec2(-1, 0))) {
+            if (!buffer.empty()) {
+                std::vector<int> slice_points;
+                bool above = false;
+                int min_silence_samples = (int)(0.05f * sample_rate_);
+                int silence_counter = 0;
 
-            for (int i = 0; i < (int)buffer.size(); ++i) {
-                float abs_val = std::abs(buffer[i]);
-                if (!above && abs_val > auto_slice_threshold) {
-                    slice_points.push_back(i);
-                    above = true;
-                    silence_counter = 0;
-                } else if (above && abs_val < auto_slice_threshold) {
-                    silence_counter++;
-                    if (silence_counter > min_silence_samples) {
-                        above = false;
-                        slice_points.push_back(i); // End of segment
+                for (int i = 0; i < (int)buffer.size(); ++i) {
+                    float abs_val = std::abs(buffer[i]);
+                    if (!above && abs_val > auto_slice_threshold) {
+                        slice_points.push_back(i);
+                        above = true;
+                        silence_counter = 0;
+                    } else if (above && abs_val < auto_slice_threshold) {
+                        silence_counter++;
+                        if (silence_counter > min_silence_samples) {
+                            above = false;
+                            slice_points.push_back(i); // End of segment
+                        }
                     }
                 }
-            }
-            if (above) slice_points.push_back((int)buffer.size());
+                if (above) slice_points.push_back((int)buffer.size());
 
-            // Export each pair of points
-            for (size_t i = 0; i + 1 < slice_points.size(); i += 2) {
-                int start = slice_points[i];
-                int end = slice_points[i+1];
-                std::vector<float> segment(buffer.begin() + start, buffer.begin() + end);
+                // Export each pair of points
+                for (size_t i = 0; i + 1 < slice_points.size(); i += 2) {
+                    int start = slice_points[i];
+                    int end = slice_points[i+1];
+                    std::vector<float> segment(buffer.begin() + start, buffer.begin() + end);
+                    char out_path[256];
+                    snprintf(out_path, 256, "sounds/%s-%zu.wav", export_base, i/2);
 
-                char filename[128];
-                snprintf(filename, sizeof(filename), "%s-%d.wav", export_base, (int)(i/2));
-
-                // Temporarily swap buffer to reuse SaveAsWAV logic
-                std::vector<float> original = buffer;
-                buffer = segment;
-                SaveAsWAV(filename);
-                buffer = original;
+                    // Save temporary copy of buffer to export
+                    std::vector<float> original = buffer;
+                    buffer = segment;
+                    SaveAsWAV(out_path);
+                    buffer = original;
+                }
             }
         }
     }
