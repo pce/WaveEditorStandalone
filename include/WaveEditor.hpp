@@ -9,8 +9,9 @@
 #include <SDL_render.h>
 #include "imgui.h"
 
-#include "WaveGenerator.hpp"
-#include "History.hpp"
+ #include "WaveGenerator.hpp"
+ #include "History.hpp"
+ #include "AssetsPanel.hpp"
 
 class WaveEditor {
 public:
@@ -77,6 +78,7 @@ private:
     // Sound generation
     std::unique_ptr<WaveGenerator> wave_generator_;
     std::unique_ptr<HistoryManager> history_manager_;
+    std::unique_ptr<AssetsPanel> assets_panel_;
     InputConfig input_config_;
     std::string current_preset_;
     char note_input_[32];
@@ -94,6 +96,16 @@ private:
     bool show_effects_panel_;
     bool show_export_panel_;
     bool show_sequence_grid_;
+
+    // Effects state
+    float fx_pitch_semi_ = 0.0f;
+    float fx_pitch_resample_ = 1.0f;
+    float fx_stretch_ratio_ = 1.0f;
+    int fx_stretch_mode_ = 0; // 0: Grains, 1: Drone
+    float fx_tempo_ = 120.0f;
+    int fx_bars_ = 1;
+    bool fx_quantize_ = false;
+    float fx_gain_db_ = 0.0f;
 
     // Generation status
     bool last_generation_success_;

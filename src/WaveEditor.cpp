@@ -1,4 +1,9 @@
 #include "WaveEditor.hpp"
+#define _USE_MATH_DEFINES
+#include <cmath>
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
 #define MINIAUDIO_IMPLEMENTATION
 #include "miniaudio.h"
 #include <algorithm>
@@ -34,6 +39,9 @@ WaveEditor::WaveEditor()
 {
     wave_generator_ = std::make_unique<WaveGenerator>();
     history_manager_ = std::make_unique<HistoryManager>();
+    assets_panel_ = std::make_unique<AssetsPanel>();
+    assets_panel_->SetWaveEditorReference(this);
+    assets_panel_->SetRootDirectory("sounds"); // Default assets folder
     memset(note_input_, 0, sizeof(note_input_));
     strcpy(note_input_, "C");
     memset(generation_status_, 0, sizeof(generation_status_));
@@ -46,6 +54,7 @@ WaveEditor::~WaveEditor() {
 void WaveEditor::Init() {
     InitAudio();
     ApplyTheme();
+    assets_panel_->Init();
 }
 
 void WaveEditor::Update() {
@@ -117,6 +126,15 @@ void WaveEditor::Render() {
 
     ImGui::BeginChild("WaveEditorMain", ImVec2(0, 0), true);
 
+    // Handle Drag and Drop for the whole window
+    if (ImGui::BeginDragDropTarget()) {
+        if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("ASSET_WAV")) {
+            const char* path = (const char*)payload->Data;
+            LoadFromWAV(path);
+        }
+        ImGui::EndDragDropTarget();
+    }
+
     // Waveform Visualization
     DrawWaveform();
 
@@ -141,6 +159,10 @@ void WaveEditor::Render() {
 
     // Bottom Panel with Tabs
     if (ImGui::BeginTabBar("WaveEditorTabs")) {
+        if (ImGui::BeginTabItem("Assets")) {
+            assets_panel_->Render();
+            ImGui::EndTabItem();
+        }
         if (ImGui::BeginTabItem("Generator")) {
             DrawGenerationPanel();
             ImGui::EndTabItem();
@@ -172,6 +194,15 @@ void WaveEditor::DrawWaveform() {
     ImGui::PopStyleColor();
 
     HandleWaveformClick(ImGui::GetIO().MousePos, canvas_pos, canvas_size);
+
+    // Waveform Drag and Drop Target
+    if (ImGui::BeginDragDropTarget()) {
+        if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("ASSET_WAV")) {
+            const char* path = (const char*)payload->Data;
+            LoadFromWAV(path);
+        }
+        ImGui::EndDragDropTarget();
+    }
 
     // Draw Selection Overlay
     if (selectedRegionStart != -1 && selectedRegionEnd != -1) {
@@ -227,12 +258,6 @@ void WaveEditor::DrawToolbar() {
 
     // Global Sample Tools
     ImGui::Text("Global:");
-    ImGui::SameLine();
-    static char load_path[256] = "input.wav";
-    if (ImGui::Button("Load")) LoadFromWAV(load_path);
-    ImGui::SameLine();
-    ImGui::SetNextItemWidth(150);
-    ImGui::InputText("##loadpath", load_path, 256);
     ImGui::SameLine();
     if (ImGui::Button("Reverse All")) Reverse();
     ImGui::SameLine();
@@ -425,7 +450,33 @@ void WaveEditor::DrawSequenceGrid() {
                 ImGui::SetCursorScreenPos(p0);
                 char label[32]; snprintf(label, sizeof(label), "##c%d_%d", i, pitch);
                 if (ImGui::InvisibleButton(label, ImVec2(cell_width, cell_height))) {
-                    // Quick toggle logic could go here
+                    // Toggle Note Logic
+                    float root_f = WaveGenerator::NoteToFrequency(std::string(note_input_) + std::to_string(generation_octave_));
+                    float target_freq = root_f * std::pow(2.0f, (pitch + octave_offset * 12.0f) / 12.0f);
+                    float note_dur = 60.0f / grid_tempo_ / 2.0f;
+
+                    bool found = false;
+                    for (auto it = sequence_notes_.begin(); it != sequence_notes_.end(); ++it) {
+                        if (std::abs(it->start_time - step_time) < 0.01f) {
+                            if (std::abs(it->frequency - target_freq) < 1.0f) {
+                                sequence_notes_.erase(it);
+                                found = true;
+                            } else {
+                                it->frequency = target_freq;
+                                found = true;
+                            }
+                            break;
+                        }
+                    }
+
+                    if (!found) {
+                        NoteInfo n;
+                        n.frequency = target_freq;
+                        n.start_time = step_time;
+                        n.duration = note_dur * 0.8f;
+                        n.velocity = 0.8f;
+                        sequence_notes_.push_back(n);
+                    }
                 }
             }
         }
@@ -440,43 +491,146 @@ void WaveEditor::UpdateSequenceFromGrid() {
 }
 
 void WaveEditor::DrawEffectsPanel() {
-    static float gain_val = 1.2f;
-    if (ImGui::Button("Apply Gain")) ApplyGain(gain_val);
-    ImGui::SameLine(); ImGui::SliderFloat("Gain Amount", &gain_val, 0.0f, 4.0f);
-
-    if (ImGui::Button("Fade In (0.5s)")) ApplyFade(true, 0.5f);
-    ImGui::SameLine();
-    if (ImGui::Button("Fade Out (0.5s)")) ApplyFade(false, 0.5f);
-
-    ImGui::Separator();
-    ImGui::Text("Time & Pitch (miniaudio)");
-    static float pitch_val = 1.0f;
-    static float stretch_val = 1.0f;
-    ImGui::SliderFloat("Pitch", &pitch_val, 0.5f, 2.0f);
-    if (ImGui::Button("Apply Pitch (Resample)")) ApplyPitchShift(pitch_val);
-
-    ImGui::SliderFloat("Stretch", &stretch_val, 0.5f, 2.0f);
-    if (ImGui::Button("Apply Stretch (Grains)")) {
-        // Basic Granular Stretch placeholder logic
-        // For a true stretch without pitch shift in miniaudio,
-        // we'd typically use a custom effect node or RubberBand.
-        // Here we'll implement a basic "Stutter/Grain" stretch.
-        PushHistory("Time Stretch");
-        std::vector<float> stretched;
-        int grainSize = (int)(0.03f * sample_rate_); // 30ms grains
-        for (int i = 0; i < (int)buffer.size(); i += (int)(grainSize * stretch_val)) {
-            for (int j = 0; j < grainSize && (i + j) < buffer.size(); ++j) {
-                stretched.push_back(buffer[i + j]);
-            }
+    // --- GAIN & FADES ---
+    if (ImGui::CollapsingHeader("Dynamics & Fades", ImGuiTreeNodeFlags_DefaultOpen)) {
+        ImGui::Columns(2, "GainColumns", false);
+        ImGui::Text("Output Gain");
+        ImGui::SliderFloat("##Gain", &fx_gain_db_, -24.0f, 24.0f, "%.1f dB");
+        if (ImGui::Button("Apply Gain", ImVec2(-1, 0))) {
+            ApplyGain(std::pow(10.0f, fx_gain_db_ / 20.0f));
         }
-        buffer = stretched;
-        audio_position_ = 0;
+
+        ImGui::NextColumn();
+        if (ImGui::Button("Normalize", ImVec2(-1, 0))) Normalize();
+        if (ImGui::Button("Reverse", ImVec2(-1, 0))) Reverse();
+        if (ImGui::Button("Add 1s Silence")) AddSilence(1.0f);
+
+        ImGui::Columns(1);
+        ImGui::Separator();
+
+        static float fade_dur = 0.5f;
+        ImGui::SetNextItemWidth(100);
+        ImGui::DragFloat("Duration (s)", &fade_dur, 0.01f, 0.01f, 10.0f);
+        ImGui::SameLine();
+        if (ImGui::Button("Fade In")) ApplyFade(true, fade_dur);
+        ImGui::SameLine();
+        if (ImGui::Button("Fade Out")) ApplyFade(false, fade_dur);
     }
 
-    ImGui::Separator();
-    static float pitch_shift = 1.0f;
-    ImGui::SliderFloat("Pitch Shift", &pitch_shift, 0.5f, 2.0f);
-    if (ImGui::Button("Apply Resample Pitch")) ApplyPitchShift(pitch_shift);
+    // --- PITCH & TEMPO ---
+    if (ImGui::CollapsingHeader("Pitch & Tempo", ImGuiTreeNodeFlags_DefaultOpen)) {
+        ImGui::TextDisabled("Resampling-based Pitch (Changes Duration)");
+
+        static const char* intervals[] = { "-12 (Oct)", "-7 (5th)", "-5 (4th)", "-1 (Semi)", "0", "+1 (Semi)", "+5 (4th)", "+7 (5th)", "+12 (Oct)" };
+        static int interval_idx = 4;
+
+        ImGui::SetNextItemWidth(150);
+        if (ImGui::Combo("Intervals", &interval_idx, intervals, IM_ARRAYSIZE(intervals))) {
+            int semi = 0;
+            if (interval_idx == 0) semi = -12;
+            else if (interval_idx == 1) semi = -7;
+            else if (interval_idx == 2) semi = -5;
+            else if (interval_idx == 3) semi = -1;
+            else if (interval_idx == 5) semi = 1;
+            else if (interval_idx == 6) semi = 5;
+            else if (interval_idx == 7) semi = 7;
+            else if (interval_idx == 8) semi = 12;
+            fx_pitch_resample_ = std::pow(2.0f, semi / 12.0f);
+        }
+
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(100);
+        if (ImGui::InputFloat("Ratio##Pitch", &fx_pitch_resample_, 0.01f, 0.1f, "%.4f")) {
+            if (fx_pitch_resample_ < 0.01f) fx_pitch_resample_ = 0.01f;
+        }
+
+        if (ImGui::Button("Apply Re-Pitch", ImVec2(-1, 0))) {
+            ApplyPitchShift(fx_pitch_resample_);
+        }
+    }
+
+    // --- TIME STRETCH ---
+    if (ImGui::CollapsingHeader("Time Stretch", ImGuiTreeNodeFlags_DefaultOpen)) {
+        static const char* stretch_modes[] = { "BEAT (Grains)", "DRONE (PaulStretch-ish)" };
+        ImGui::Combo("Algorithm##Stretch", &fx_stretch_mode_, stretch_modes, IM_ARRAYSIZE(stretch_modes));
+
+        ImGui::SliderFloat("Ratio##Stretch", &fx_stretch_ratio_, 0.25f, 4.0f, "%.2fx");
+
+        ImGui::Separator();
+        ImGui::Text("Tempo Matching");
+        ImGui::SetNextItemWidth(100);
+        ImGui::InputFloat("Target BPM##FX", &fx_tempo_, 1.0f, 10.0f, "%.1f");
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(80);
+        ImGui::InputInt("Bars##FX", &fx_bars_);
+
+        if (ImGui::Button("Calculate Ratio from BPM##FX")) {
+            // duration = (60 / bpm) * beats
+            float target_dur = (60.0f / fx_tempo_) * (fx_bars_ * 4.0f);
+            float current_dur = (float)buffer.size() / sample_rate_;
+            if (current_dur > 0) fx_stretch_ratio_ = target_dur / current_dur;
+        }
+
+        if (ImGui::Button("Apply Time Stretch", ImVec2(-1, 0))) {
+            PushHistory("Time Stretch");
+            std::vector<float> processed;
+
+            if (fx_stretch_mode_ == 0) { // BEAT / GRAINS
+                int grainSize = (int)(0.04f * sample_rate_); // 40ms grains
+                for (float i = 0; i < (float)buffer.size(); i += (grainSize * fx_stretch_ratio_)) {
+                    int start = (int)i;
+                    for (int j = 0; j < grainSize && (start + j) < (int)buffer.size(); ++j) {
+                        processed.push_back(buffer[start + j]);
+                    }
+                }
+            } else { // DRONE / INTERPOLATE
+                // PaulStretch-lite: overlapping randomized grains
+                int grainSize = (int)(0.15f * sample_rate_); // 150ms grains
+                int hopSize = grainSize / 4;
+                float targetSamples = buffer.size() * fx_stretch_ratio_;
+                processed.resize((size_t)targetSamples, 0.0f);
+                std::vector<float> window(grainSize);
+                for(int i=0; i<grainSize; ++i) window[i] = 0.5f * (1.0f - cosf(2.0f * M_PI * i / (grainSize-1)));
+
+                for (size_t outPos = 0; outPos < processed.size() - grainSize; outPos += hopSize) {
+                    float inPos = (float)outPos / fx_stretch_ratio_;
+                    int inIdx = (int)inPos;
+                    if (inIdx + grainSize >= buffer.size()) break;
+
+                    for (int j = 0; j < grainSize; ++j) {
+                        processed[outPos + j] += buffer[inIdx + j] * window[j];
+                    }
+                }
+            }
+            buffer = processed;
+            audio_position_ = 0;
+        }
+    }
+
+    // --- LO-FI & CHARACTER ---
+    if (ImGui::CollapsingHeader("Character & Lo-Fi")) {
+        static int bit_depth = 12;
+        static float downsample_factor = 1.0f;
+
+        ImGui::SliderInt("Bit Depth", &bit_depth, 2, 16);
+        ImGui::SliderFloat("Sample Rate Redux", &downsample_factor, 1.0f, 10.0f, "%.1fx");
+
+        if (ImGui::Button("Crush (Mirage Style)", ImVec2(-1, 0))) {
+            PushHistory("Bitcrush");
+            float levels = std::pow(2.0f, (float)bit_depth);
+            std::vector<float> crushed;
+            for (float i = 0; i < (float)buffer.size(); i += downsample_factor) {
+                float val = buffer[(int)i];
+                // Quantize
+                val = std::round(val * (levels/2.0f)) / (levels/2.0f);
+                // Fill samples for downsampling effect
+                for(int j=0; j<(int)downsample_factor && (crushed.size() < buffer.size()); ++j) {
+                    crushed.push_back(val);
+                }
+            }
+            buffer = crushed;
+        }
+    }
 
     ImGui::Separator();
     ImGui::Text("Auto-Slicer / Segments");
@@ -526,7 +680,6 @@ void WaveEditor::DrawEffectsPanel() {
         }
     }
 
-    if (ImGui::Button("Add 1s Silence")) AddSilence(1.0f);
 }
 
 void WaveEditor::DrawExportPanel() {

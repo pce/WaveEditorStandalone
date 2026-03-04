@@ -128,6 +128,7 @@ public:
         time = 0;
         active = true;
         released = false;
+        // Reset filter state on trigger
         filter.v1 = filter.v2 = 0;
     }
 
@@ -181,10 +182,14 @@ public:
         if (!active) return 0.0f;
         float env = std::exp(-time / decay);
         float pitchEnv = std::exp(-time / (decay * 0.15f));
+        // 808 style pitch drop: rapid fall from high to low
         float freq = baseFreq * (1.0f + sweep * 20.0f * pitchEnv);
         float osc = std::sin(2.0f * M_PI * phase);
         float noise = GenerateOsc(OscType::NOISE, 0, rng);
+        // Mix oscillator and noise
         float raw = (osc * (1.0f - noiseMix) + noise * noiseMix);
+        // Pinged Filter: The filter itself is excited by the envelope
+        // For an 808 kick, the resonance should be high and tuned low
         float out = filter.Process(raw, sampleRate, env) * env;
         phase += freq / sampleRate;
         if (phase >= 1.0f) phase -= 1.0f;

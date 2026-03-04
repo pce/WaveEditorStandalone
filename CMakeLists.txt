@@ -17,6 +17,7 @@ set(SRC_FILES
     ${STANDALONE_DIR}/src/main.cpp
     ${STANDALONE_DIR}/src/WaveEditor.cpp
     ${STANDALONE_DIR}/src/WaveGenerator.cpp
+    ${STANDALONE_DIR}/src/AssetsPanel.cpp
 )
 
 add_executable(${PROJECT_NAME} ${SRC_FILES})
