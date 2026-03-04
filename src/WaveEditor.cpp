@@ -67,12 +67,10 @@ void WaveEditor::Init() {
     InitAudio();
 
     // Professional User Settings Management
-    if (!LoadUserSettings()) {
-        // Fallback to project file if no user settings exist yet
-        LoadProject("settings.upnproj");
-    }
+    LoadUserSettings();
 
-    ApplyTheme(); // Initial theme application from loaded settings
+    // Force theme application immediately after loading settings
+    ApplyTheme();
     assets_panel_->Init();
 }
 
@@ -97,59 +95,6 @@ void WaveEditor::ApplyTheme() {
     ImGuiStyle& style = ImGui::GetStyle();
     ImVec4* colors = style.Colors;
 
-    // Apply specific theme colors based on project settings
-    switch (current_project_data_.settings.theme) {
-        case UITheme::EARTH_TONES_DARK:
-            colors[ImGuiCol_WindowBg]           = ImVec4(0.12f, 0.11f, 0.10f, 1.00f);
-            colors[ImGuiCol_ChildBg]            = ImVec4(0.15f, 0.14f, 0.12f, 1.00f);
-            colors[ImGuiCol_Text]               = ImVec4(0.90f, 0.85f, 0.75f, 1.00f);
-            colors[ImGuiCol_Header]             = ImVec4(0.40f, 0.25f, 0.15f, 1.00f);
-            colors[ImGuiCol_Button]             = ImVec4(0.30f, 0.20f, 0.10f, 1.00f);
-            colors[ImGuiCol_SliderGrab]         = ImVec4(0.80f, 0.50f, 0.20f, 1.00f);
-            colors[ImGuiCol_TabActive]          = ImVec4(0.50f, 0.30f, 0.15f, 1.00f);
-            colors[ImGuiCol_FrameBg]            = ImVec4(0.18f, 0.17f, 0.15f, 1.00f);
-            break;
-        case UITheme::SOLARIZED_DARK:
-            colors[ImGuiCol_WindowBg]           = ImVec4(0.00f, 0.17f, 0.21f, 1.00f);
-            colors[ImGuiCol_ChildBg]            = ImVec4(0.03f, 0.21f, 0.26f, 1.00f);
-            colors[ImGuiCol_Text]               = ImVec4(0.58f, 0.63f, 0.63f, 1.00f);
-            colors[ImGuiCol_Header]             = ImVec4(0.15f, 0.36f, 0.41f, 1.00f);
-            colors[ImGuiCol_Button]             = ImVec4(0.04f, 0.26f, 0.32f, 1.00f);
-            colors[ImGuiCol_SliderGrab]         = ImVec4(0.16f, 0.50f, 0.44f, 1.00f);
-            colors[ImGuiCol_TabActive]          = ImVec4(0.15f, 0.36f, 0.41f, 1.00f);
-            colors[ImGuiCol_FrameBg]            = ImVec4(0.00f, 0.13f, 0.16f, 1.00f);
-            break;
-        case UITheme::SOLARIZED_LIGHT:
-            colors[ImGuiCol_WindowBg]           = ImVec4(0.99f, 0.96f, 0.89f, 1.00f);
-            colors[ImGuiCol_ChildBg]            = ImVec4(0.93f, 0.91f, 0.84f, 1.00f);
-            colors[ImGuiCol_Text]               = ImVec4(0.40f, 0.48f, 0.51f, 1.00f);
-            colors[ImGuiCol_Header]             = ImVec4(0.86f, 0.83f, 0.75f, 1.00f);
-            colors[ImGuiCol_Button]             = ImVec4(0.81f, 0.78f, 0.69f, 1.00f);
-            colors[ImGuiCol_SliderGrab]         = ImVec4(0.53f, 0.57f, 0.00f, 1.00f);
-            colors[ImGuiCol_TabActive]          = ImVec4(0.81f, 0.78f, 0.69f, 1.00f);
-            colors[ImGuiCol_FrameBg]            = ImVec4(0.93f, 0.91f, 0.84f, 1.00f);
-            break;
-        case UITheme::MONOKAI_PRO:
-            colors[ImGuiCol_WindowBg]           = ImVec4(0.16f, 0.16f, 0.16f, 1.00f);
-            colors[ImGuiCol_ChildBg]            = ImVec4(0.13f, 0.13f, 0.13f, 1.00f);
-            colors[ImGuiCol_Text]               = ImVec4(0.97f, 0.97f, 0.95f, 1.00f);
-            colors[ImGuiCol_Header]             = ImVec4(0.30f, 0.30f, 0.30f, 1.00f);
-            colors[ImGuiCol_Button]             = ImVec4(0.25f, 0.25f, 0.25f, 1.00f);
-            colors[ImGuiCol_SliderGrab]         = ImVec4(1.00f, 0.84f, 0.00f, 1.00f);
-            colors[ImGuiCol_TabActive]          = ImVec4(1.00f, 0.43f, 0.35f, 1.00f);
-            colors[ImGuiCol_FrameBg]            = ImVec4(0.20f, 0.20f, 0.20f, 1.00f);
-            break;
-        default: // DARK_MODERN
-            colors[ImGuiCol_WindowBg]           = ImVec4(0.08f, 0.08f, 0.10f, 1.00f);
-            colors[ImGuiCol_ChildBg]            = ImVec4(0.11f, 0.11f, 0.14f, 1.00f);
-            colors[ImGuiCol_Text]               = ImVec4(0.90f, 0.90f, 0.95f, 1.00f);
-            colors[ImGuiCol_Header]             = ImVec4(0.18f, 0.18f, 0.24f, 1.00f);
-            colors[ImGuiCol_Button]             = ImVec4(0.14f, 0.14f, 0.18f, 1.00f);
-            colors[ImGuiCol_SliderGrab]         = ImVec4(0.35f, 0.55f, 0.90f, 1.00f);
-            colors[ImGuiCol_TabActive]          = ImVec4(0.25f, 0.45f, 0.80f, 1.00f);
-            colors[ImGuiCol_FrameBg]            = ImVec4(0.12f, 0.12f, 0.15f, 1.00f);
-            break;
-    }
 
     style.WindowRounding = 6.0f;
     style.ChildRounding = 3.0f;
@@ -201,6 +146,107 @@ void WaveEditor::ApplyTheme() {
     colors[ImGuiCol_TabUnfocusedActive]     = ImVec4(0.12f, 0.12f, 0.15f, 1.00f);
     colors[ImGuiCol_PlotLines]              = ImVec4(0.00f, 0.80f, 1.00f, 1.00f);
     colors[ImGuiCol_PlotHistogram]          = ImVec4(0.00f, 0.80f, 1.00f, 1.00f);
+
+
+    // High-precision Theme Overhaul (Fixed Backgrounds and Button Unity)
+    switch (current_project_data_.settings.theme) {
+        case UITheme::EARTH_TONES_DARK:
+            colors[ImGuiCol_WindowBg]           = ImVec4(0.12f, 0.11f, 0.10f, 1.00f);
+            colors[ImGuiCol_ChildBg]            = ImVec4(0.15f, 0.13f, 0.11f, 0.70f);
+            colors[ImGuiCol_PopupBg]            = ImVec4(0.18f, 0.16f, 0.14f, 0.98f);
+            colors[ImGuiCol_Text]               = ImVec4(0.95f, 0.90f, 0.80f, 1.00f);
+            colors[ImGuiCol_Header]             = ImVec4(0.25f, 0.20f, 0.18f, 1.00f);
+            colors[ImGuiCol_HeaderHovered]      = ImVec4(0.85f, 0.45f, 0.10f, 1.00f);
+            colors[ImGuiCol_HeaderActive]       = ImVec4(0.95f, 0.55f, 0.15f, 1.00f);
+            colors[ImGuiCol_Button]             = ImVec4(0.25f, 0.20f, 0.18f, 1.00f);
+            colors[ImGuiCol_ButtonHovered]      = ImVec4(0.85f, 0.45f, 0.10f, 1.00f);
+            colors[ImGuiCol_ButtonActive]       = ImVec4(0.95f, 0.55f, 0.15f, 1.00f);
+            colors[ImGuiCol_FrameBg]            = ImVec4(0.08f, 0.07f, 0.06f, 1.00f);
+            colors[ImGuiCol_SliderGrab]         = ImVec4(0.85f, 0.45f, 0.10f, 1.00f);
+            colors[ImGuiCol_Tab]                = ImVec4(0.20f, 0.16f, 0.14f, 1.00f);
+            colors[ImGuiCol_TabActive]          = ImVec4(0.85f, 0.45f, 0.10f, 1.00f);
+            colors[ImGuiCol_Separator]          = ImVec4(0.35f, 0.25f, 0.18f, 1.00f);
+            colors[ImGuiCol_CheckMark]          = ImVec4(0.95f, 0.55f, 0.10f, 1.00f);
+            break;
+
+        case UITheme::SOLARIZED_DARK:
+            colors[ImGuiCol_WindowBg]           = ImVec4(0.00f, 0.17f, 0.21f, 1.00f);
+            colors[ImGuiCol_ChildBg]            = ImVec4(0.03f, 0.21f, 0.26f, 1.00f);
+            colors[ImGuiCol_PopupBg]            = ImVec4(0.04f, 0.23f, 0.28f, 1.00f);
+            colors[ImGuiCol_Text]               = ImVec4(0.51f, 0.58f, 0.59f, 1.00f);
+            colors[ImGuiCol_Header]             = ImVec4(0.04f, 0.26f, 0.32f, 1.00f);
+            colors[ImGuiCol_HeaderHovered]      = ImVec4(0.15f, 0.36f, 0.41f, 1.00f);
+            colors[ImGuiCol_Button]             = ImVec4(0.04f, 0.26f, 0.32f, 1.00f);
+            colors[ImGuiCol_ButtonHovered]      = ImVec4(0.15f, 0.36f, 0.41f, 1.00f);
+            colors[ImGuiCol_FrameBg]            = ImVec4(0.00f, 0.13f, 0.16f, 1.00f);
+            colors[ImGuiCol_SliderGrab]         = ImVec4(0.16f, 0.50f, 0.44f, 1.00f);
+            colors[ImGuiCol_Tab]                = ImVec4(0.00f, 0.13f, 0.16f, 1.00f);
+            colors[ImGuiCol_TabActive]          = ImVec4(0.04f, 0.26f, 0.32f, 1.00f);
+            colors[ImGuiCol_Separator]          = ImVec4(0.04f, 0.26f, 0.32f, 1.00f);
+            colors[ImGuiCol_CheckMark]          = ImVec4(0.16f, 0.50f, 0.44f, 1.00f);
+            break;
+
+        case UITheme::SOLARIZED_LIGHT:
+            colors[ImGuiCol_WindowBg]           = ImVec4(0.99f, 0.96f, 0.89f, 1.00f);
+            colors[ImGuiCol_ChildBg]            = ImVec4(0.93f, 0.91f, 0.84f, 1.00f);
+            colors[ImGuiCol_PopupBg]            = ImVec4(0.99f, 0.96f, 0.89f, 1.00f);
+            colors[ImGuiCol_Text]               = ImVec4(0.35f, 0.45f, 0.45f, 1.00f);
+            colors[ImGuiCol_Header]             = ImVec4(0.85f, 0.82f, 0.72f, 1.00f);
+            colors[ImGuiCol_HeaderHovered]      = ImVec4(0.53f, 0.57f, 0.00f, 0.60f);
+            colors[ImGuiCol_Button]             = ImVec4(0.85f, 0.82f, 0.72f, 1.00f);
+            colors[ImGuiCol_ButtonHovered]      = ImVec4(0.53f, 0.57f, 0.00f, 0.60f);
+            colors[ImGuiCol_ButtonActive]       = ImVec4(0.53f, 0.57f, 0.00f, 0.80f);
+            colors[ImGuiCol_FrameBg]            = ImVec4(1.00f, 1.00f, 1.00f, 1.00f);
+            colors[ImGuiCol_SliderGrab]         = ImVec4(0.53f, 0.57f, 0.00f, 1.00f);
+            colors[ImGuiCol_Tab]                = ImVec4(0.85f, 0.82f, 0.72f, 1.00f);
+            colors[ImGuiCol_TabActive]          = ImVec4(0.99f, 0.96f, 0.89f, 1.00f);
+            colors[ImGuiCol_Separator]          = ImVec4(0.85f, 0.82f, 0.72f, 1.00f);
+            colors[ImGuiCol_CheckMark]          = ImVec4(0.53f, 0.57f, 0.00f, 1.00f);
+            break;
+
+        case UITheme::MONOKAI_PRO:
+            style.WindowRounding = 4.0f;
+            style.ChildRounding = 2.0f;
+            style.FrameRounding = 2.0f;
+            colors[ImGuiCol_WindowBg]           = ImVec4(0.16f, 0.16f, 0.16f, 1.00f);
+            colors[ImGuiCol_ChildBg]            = ImVec4(0.11f, 0.11f, 0.11f, 1.00f);
+            colors[ImGuiCol_PopupBg]            = ImVec4(0.13f, 0.13f, 0.13f, 1.00f);
+            colors[ImGuiCol_Text]               = ImVec4(0.97f, 0.97f, 0.95f, 1.00f);
+            colors[ImGuiCol_TextDisabled]       = ImVec4(0.45f, 0.45f, 0.45f, 1.00f);
+            colors[ImGuiCol_Header]             = ImVec4(0.25f, 0.25f, 0.25f, 1.00f);
+            colors[ImGuiCol_HeaderHovered]      = ImVec4(0.35f, 0.35f, 0.35f, 1.00f);
+            colors[ImGuiCol_Button]             = ImVec4(0.25f, 0.25f, 0.25f, 1.00f);
+            colors[ImGuiCol_ButtonHovered]      = ImVec4(0.35f, 0.35f, 0.35f, 1.00f);
+            colors[ImGuiCol_FrameBg]            = ImVec4(0.22f, 0.22f, 0.22f, 1.00f);
+            colors[ImGuiCol_SliderGrab]         = ImVec4(1.00f, 0.84f, 0.00f, 1.00f);
+            colors[ImGuiCol_SliderGrabActive]   = ImVec4(1.00f, 0.94f, 0.20f, 1.00f);
+            colors[ImGuiCol_Tab]                = ImVec4(0.18f, 0.18f, 0.18f, 1.00f);
+            colors[ImGuiCol_TabActive]          = ImVec4(1.00f, 0.43f, 0.35f, 1.00f);
+            colors[ImGuiCol_Separator]          = ImVec4(0.30f, 0.30f, 0.30f, 1.00f);
+            break;
+
+        default: // MODERN DARK (Deep Space)
+            colors[ImGuiCol_WindowBg]           = ImVec4(0.09f, 0.09f, 0.11f, 1.00f);
+            colors[ImGuiCol_ChildBg]            = ImVec4(0.12f, 0.12f, 0.15f, 1.00f);
+            colors[ImGuiCol_PopupBg]            = ImVec4(0.14f, 0.14f, 0.18f, 1.00f);
+            colors[ImGuiCol_Text]               = ImVec4(0.92f, 0.92f, 0.96f, 1.00f);
+            colors[ImGuiCol_TextDisabled]       = ImVec4(0.44f, 0.44f, 0.48f, 1.00f);
+            colors[ImGuiCol_Header]             = ImVec4(0.18f, 0.18f, 0.25f, 1.00f);
+            colors[ImGuiCol_HeaderHovered]      = ImVec4(0.24f, 0.24f, 0.32f, 1.00f);
+            colors[ImGuiCol_HeaderActive]       = ImVec4(0.30f, 0.30f, 0.40f, 1.00f);
+            colors[ImGuiCol_Button]             = ImVec4(0.16f, 0.16f, 0.22f, 1.00f);
+            colors[ImGuiCol_ButtonHovered]      = ImVec4(0.22f, 0.22f, 0.30f, 1.00f);
+            colors[ImGuiCol_ButtonActive]       = ImVec4(0.10f, 0.10f, 0.15f, 1.00f);
+            colors[ImGuiCol_FrameBg]            = ImVec4(0.14f, 0.14f, 0.18f, 1.00f);
+            colors[ImGuiCol_FrameBgHovered]     = ImVec4(0.18f, 0.18f, 0.24f, 1.00f);
+            colors[ImGuiCol_SliderGrab]         = ImVec4(0.30f, 0.50f, 0.90f, 1.00f);
+            colors[ImGuiCol_SliderGrabActive]   = ImVec4(0.40f, 0.60f, 1.00f, 1.00f);
+            colors[ImGuiCol_Tab]                = ImVec4(0.14f, 0.14f, 0.18f, 1.00f);
+            colors[ImGuiCol_TabActive]          = ImVec4(0.20f, 0.40f, 0.85f, 1.00f);
+            colors[ImGuiCol_Separator]          = ImVec4(0.20f, 0.20f, 0.26f, 1.00f);
+            break;
+    }
+
 
 }
 
@@ -736,7 +782,13 @@ void WaveEditor::DrawSettingsTab() {
         SaveUserSettings();
     }
 
-    if (ImGui::SliderFloat("UI Scale", &current_project_data_.settings.ui_scale, 0.5f, 2.0f)) {
+    if (ImGui::SliderFloat("UI Scale", &current_project_data_.settings.ui_scale, 0.75f, 2.5f, "%.2f")) {
+        if (current_project_data_.settings.ui_scale < 0.75f) current_project_data_.settings.ui_scale = 0.75f;
+        SaveUserSettings();
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Reset##Scale")) {
+        current_project_data_.settings.ui_scale = 1.0f;
         SaveUserSettings();
     }
 
@@ -788,11 +840,11 @@ void WaveEditor::DrawMIDITab() {
             ImGui::PopStyleVar();
 
             ImGui::SetNextItemWidth(-1);
-            ImGui::SliderFloat("P", &track.pan, -1.0f, 1.0f, "%.1f");
+            ImGui::SliderFloat("P##T", &track.pan, -1.0f, 1.0f, "%.1f");
 
             ImGui::Separator();
-            ImGui::Checkbox("EQ", &track.eq_enabled);
-            ImGui::Checkbox("DLY", &track.delay_enabled);
+            ImGui::Checkbox("EQ##M", &track.eq_enabled);
+            ImGui::Checkbox("DLY##M", &track.delay_enabled);
 
             ImGui::Columns(1);
             ImGui::EndChild();
@@ -807,19 +859,21 @@ void WaveEditor::DrawMIDITab() {
     if (current_selected_track_ >= 0 && current_selected_track_ < (int)current_project_data_.tracks.size()) {
         ProjectTrack& track = current_project_data_.tracks[current_selected_track_];
         if (ImGui::CollapsingHeader("TRACK FX TWEAK", ImGuiTreeNodeFlags_DefaultOpen)) {
-            ImGui::Columns(2, "TrackFX", false);
+            ImGui::Columns(2, "TrackFXColumns", false);
             if (track.eq_enabled) {
-                ImGui::Text("EQ");
-                ImGui::SetNextItemWidth(-1); ImGui::SliderFloat("F##T", &track.eq_freq, 20.0f, 10000.0f, "%.0f");
-                ImGui::SetNextItemWidth(-1); ImGui::SliderFloat("G##T", &track.eq_gain, -12.0f, 12.0f, "%.1f");
-            } else { ImGui::TextDisabled("EQ Off"); }
+                ImGui::Text("EQ Settings");
+                ImGui::SetNextItemWidth(-1); ImGui::SliderFloat("Freq##TrackFX", &track.eq_freq, 20.0f, 10000.0f, "%.0f Hz");
+                ImGui::SetNextItemWidth(-1); ImGui::SliderFloat("Gain##TrackFX", &track.eq_gain, -12.0f, 12.0f, "%.1f dB");
+                ImGui::SetNextItemWidth(-1); ImGui::SliderFloat("Q##TrackFX", &track.eq_q, 0.1f, 10.0f, "%.2f");
+            } else { ImGui::TextDisabled("EQ Disabled"); }
 
             ImGui::NextColumn();
             if (track.delay_enabled) {
-                ImGui::Text("DELAY");
-                ImGui::SetNextItemWidth(-1); ImGui::SliderFloat("T##T", &track.delay_ms, 10.0f, 1000.0f, "%.0f");
-                ImGui::SetNextItemWidth(-1); ImGui::SliderFloat("F##T", &track.delay_feedback, 0.0f, 0.9f, "%.2f");
-            } else { ImGui::TextDisabled("DLY Off"); }
+                ImGui::Text("Delay Settings");
+                ImGui::SetNextItemWidth(-1); ImGui::SliderFloat("Time##TrackFX", &track.delay_ms, 10.0f, 1000.0f, "%.0f ms");
+                ImGui::SetNextItemWidth(-1); ImGui::SliderFloat("Feedback##TrackFX", &track.delay_feedback, 0.0f, 0.9f, "%.2f");
+                ImGui::SetNextItemWidth(-1); ImGui::SliderFloat("Mix##TrackFX", &track.delay_mix, 0.0f, 1.0f, "%.2f");
+            } else { ImGui::TextDisabled("Delay Disabled"); }
             ImGui::Columns(1);
         }
     }
@@ -1426,6 +1480,32 @@ void WaveEditor::GenerateWaveform(const std::string& preset, float freq, float d
 
 void WaveEditor::GenerateWaveform(const SynthPreset& preset, float freq, float dur, float vel) {
     auto new_buffer = wave_generator_->GenerateWave(preset, freq, dur, sample_rate_, vel);
+
+    // Apply Mixer Track FX if we are currently in the Mixer context
+    if (current_selected_track_ >= 0 && current_selected_track_ < (int)current_project_data_.tracks.size()) {
+        const ProjectTrack& track = current_project_data_.tracks[current_selected_track_];
+
+        // Apply Track EQ
+        if (track.eq_enabled) {
+            Upn::EQBand eq;
+            eq.frequency = track.eq_freq;
+            eq.gain_db = track.eq_gain;
+            eq.Q = track.eq_q;
+            eq.UpdateCoefficients(sample_rate_);
+            for (float& s : new_buffer) s = eq.Process(s);
+        }
+
+        // Apply Track Delay
+        if (track.delay_enabled) {
+            Upn::Delay delay;
+            delay.dry_mix = 1.0f;
+            delay.wet_mix = track.delay_mix;
+            delay.feedback = track.delay_feedback;
+            delay.SetTime(track.delay_ms, sample_rate_);
+            for (float& s : new_buffer) s = delay.Process(s);
+        }
+    }
+
     buffer = new_buffer;
     audio_position_ = 0;
 }
