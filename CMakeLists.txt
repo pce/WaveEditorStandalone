@@ -25,6 +25,10 @@ if(NOT CMAKE_TOOLCHAIN_FILE)
     message(STATUS "VCPKG toolchain not detected. Falling back to FetchContent.")
     include(FetchContent)
 
+    # JSON Fallback
+    FetchContent_Declare(json GIT_REPOSITORY https://github.com/nlohmann/json.git GIT_TAG v3.11.2)
+    FetchContent_MakeAvailable(json)
+
     # SDL2 Fallback
     FetchContent_Declare(SDL2 GIT_REPOSITORY https://github.com/libsdl-org/SDL.git GIT_TAG SDL2)
     FetchContent_MakeAvailable(SDL2)
@@ -48,6 +52,7 @@ if(NOT CMAKE_TOOLCHAIN_FILE)
     FetchContent_MakeAvailable(raylib)
 else()
     # vcpkg-based discovery
+    find_package(nlohmann_json CONFIG REQUIRED)
     find_package(SDL2 CONFIG REQUIRED)
     find_package(imgui CONFIG REQUIRED)
     find_package(raylib CONFIG REQUIRED)
@@ -85,6 +90,7 @@ target_link_libraries(WaveEditorStandalone PRIVATE
     SDL2::SDL2
     SDL2::SDL2main
     OpenGL::GL
+    nlohmann_json::nlohmann_json
 )
 
 # --- RAYLIB EXAMPLE TARGET ---
@@ -96,7 +102,7 @@ target_include_directories(UpnRaylibExample PRIVATE
     ${RAYLIB_EXAMPLE_DIR}/include
 )
 
-target_link_libraries(UpnRaylibExample PRIVATE raylib)
+target_link_libraries(UpnRaylibExample PRIVATE raylib nlohmann_json::nlohmann_json)
 
 # --- SYSTEM FRAMEWORKS (APPLE) ---
 if(APPLE)
@@ -118,9 +124,14 @@ endif()
 
 # --- POST-BUILD ASSETS ---
 add_custom_command(TARGET WaveEditorStandalone POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:WaveEditorStandalone>/sounds
+    COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:WaveEditorStandalone>/presets
     COMMAND ${CMAKE_COMMAND} -E copy_directory
     ${CMAKE_CURRENT_SOURCE_DIR}/sounds
     $<TARGET_FILE_DIR:WaveEditorStandalone>/sounds
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+    ${CMAKE_CURRENT_SOURCE_DIR}/presets
+    $<TARGET_FILE_DIR:WaveEditorStandalone>/presets
 )
 
 message(STATUS "Configured WaveEditor. Vcpkg: ${CMAKE_TOOLCHAIN_FILE}")

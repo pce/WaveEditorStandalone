@@ -1,0 +1,38 @@
+{
+    "name": "Cowbell",
+    "engine_type": "DRUM_PERC",
+    "osc1_type": 0,
+    "osc2_type": 2,
+    "osc_mix": 0.20000000298023224,
+    "detune": 0.004999999888241291,
+    "octave_offset": 1,
+    "gain": 1.100000023841858,
+    "noise_color": 0.5,
+    "noise_scale": 0.0,
+    "tone_mix": 0.8999999761581421,
+    "tone_ratio": 1.480999994277954,
+    "envelope": {
+        "attack": 0.0010000000474974513,
+        "decay": 0.30000001192092896,
+        "sustain": 0.0,
+        "release": 0.10000000149011612
+    },
+    "filter": {
+        "type": 0,
+        "cutoff": 2500.0,
+        "resonance": 3.0,
+        "env_mod": 0.0
+    },
+    "delay": {
+        "enabled": false,
+        "ms": 250.0,
+        "feedback": 0.4000000059604645,
+        "mix": 0.30000001192092896
+    },
+    "eq": {
+        "enabled": false,
+        "freq": 1000.0,
+        "gain_db": 0.0,
+        "q": 1.0
+    }
+}

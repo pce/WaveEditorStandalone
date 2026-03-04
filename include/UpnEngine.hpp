@@ -21,6 +21,12 @@ enum class OscType {
     NOISE
 };
 
+enum class NoiseType {
+    NOISE_WHITE,
+    NOISE_PINK,
+    NOISE_BROWNIAN
+};
+
 enum class FilterType {
     LOWPASS,
     HIGHPASS,
@@ -78,6 +84,82 @@ struct Filter {
     }
 };
 
+/**
+ * BBD-style Delay Effect (Mono)
+ */
+struct Delay {
+    float dry_mix = 1.0f;
+    float wet_mix = 0.5f;
+    float feedback = 0.4f;
+    int delay_len_samples = 0;
+    std::vector<float> buffer;
+    int index = 0;
+
+    void SetTime(float ms, float sampleRate) {
+        delay_len_samples = (int)(ms * (sampleRate / 1000.0f));
+        if (delay_len_samples < 1) delay_len_samples = 1;
+        buffer.assign(delay_len_samples, 0.0f);
+        index = 0;
+    }
+
+    void Reset() {
+        std::fill(buffer.begin(), buffer.end(), 0.0f);
+        index = 0;
+    }
+
+    float Process(float input) {
+        if (delay_len_samples <= 0) return input;
+
+        float delayed = buffer[index];
+        float output = (input * dry_mix) + (delayed * wet_mix);
+
+        // Update delay line (BBD style feedback)
+        buffer[index] = input + (delayed * feedback);
+
+        if (++index >= delay_len_samples) index = 0;
+        return output;
+    }
+};
+
+/**
+ * Simple Parametric EQ Band (Biquad Filter)
+ */
+struct EQBand {
+    float frequency = 1000.0f;
+    float gain_db = 0.0f;
+    float Q = 1.0f;
+
+    float b0, b1, b2, a1, a2;
+    float x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+
+    void UpdateCoefficients(float sampleRate) {
+        float A = std::pow(10.0f, gain_db / 40.0f);
+        float omega = 2.0f * (float)M_PI * frequency / sampleRate;
+        float sn = std::sin(omega);
+        float cs = std::cos(omega);
+        float alpha = sn / (2.0f * Q);
+
+        // Peaking EQ coefficients
+        float b0_raw = 1.0f + alpha * A;
+        b0 = (1.0f + alpha * A) / (1.0f + alpha / A);
+        b1 = (-2.0f * cs) / (1.0f + alpha / A);
+        b2 = (1.0f - alpha * A) / (1.0f + alpha / A);
+        a1 = (-2.0f * cs) / (1.0f + alpha / A);
+        a2 = (1.0f - alpha / A) / (1.0f + alpha / A);
+
+        // Normalized
+        b0 /= b0_raw; b1 /= b0_raw; b2 /= b0_raw;
+        a1 /= b0_raw; a2 /= b0_raw;
+    }
+
+    float Process(float x) {
+        float y = b0*x + b1*x1 + b2*x2 - a1*y1 - a2*y2;
+        x2 = x1; x1 = x;
+        y2 = y1; y1 = y;
+        return y;
+    }
+};
+
 class Voice {
 public:
     virtual ~Voice() = default;
@@ -89,7 +171,7 @@ public:
 
 inline float GenerateOsc(OscType type, float phase, std::mt19937& rng) {
     switch(type) {
-        case OscType::SINE:     return std::sin(2.0f * M_PI * phase);
+        case OscType::SINE:     return std::sin(2.0f * (float)M_PI * phase);
         case OscType::SAWTOOTH: return 2.0f * phase - 1.0f;
         case OscType::SQUARE:   return phase < 0.5f ? 1.0f : -1.0f;
         case OscType::TRIANGLE: return 4.0f * std::abs(phase - 0.5f) - 1.0f;
@@ -100,6 +182,42 @@ inline float GenerateOsc(OscType type, float phase, std::mt19937& rng) {
         default: return 0.0f;
     }
 }
+
+/**
+ * Multi-flavor Noise Generator
+ */
+struct NoiseGenerator {
+    float b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0; // Pink
+    float last_out = 0; // Brownian
+    std::mt19937 rng;
+
+    float Next(NoiseType type) {
+        std::uniform_real_distribution<float> dist(-1.0f, 1.0f);
+        float white = dist(rng);
+
+        if (type == NoiseType::NOISE_WHITE) return white;
+
+        if (type == NoiseType::NOISE_PINK) {
+            // Voss-McCartney algorithm
+            b0 = 0.99886f * b0 + white * 0.0555179f;
+            b1 = 0.99332f * b1 + white * 0.0750759f;
+            b2 = 0.96900f * b2 + white * 0.1538520f;
+            b3 = 0.86650f * b3 + white * 0.3104856f;
+            b4 = 0.55000f * b4 + white * 0.5329522f;
+            b5 = -0.7616f * b5 - white * 0.0168980f;
+            float p = b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362f;
+            b6 = white * 0.115926f;
+            return p * 0.11f;
+        }
+
+        if (type == NoiseType::NOISE_BROWNIAN) {
+            float out = (last_out + (0.02f * white)) / 1.02f;
+            last_out = out;
+            return out * 3.5f;
+        }
+        return white;
+    }
+};
 
 /**
  * Bass/Lead Synth (303 / MS-20 style)
@@ -186,20 +304,28 @@ public:
 };
 
 /**
- * Drum Synth (Kick / SY-1 style)
+ * Enhanced Drum Synth (SY-1 / Percussion)
+ * Features noise blending, scaled noise tracking, and dual-osc tone for Cowbells/Snares.
  */
 class DrumSynth : public Voice {
 public:
     float sweep = 0.5f;
     float decay = 0.2f;
     float noiseMix = 0.1f;
-    Filter filter;
+    float noiseColor = 0.5f; // 0.0 Brownian, 0.5 Pink, 1.0 White
+    float noiseScale = 0.0f; // Scale Noise: Pitch tracking intensity for noise
 
-    float phase = 0;
+    // Tone generation (for Cowbells/Snares)
+    float toneMix = 0.0f;
+    float toneRatio = 1.48f; // Frequency ratio for second OSC (metallic)
+
+    Filter filter;
+    NoiseGenerator noiseGen;
+
+    float phase1 = 0, phase2 = 0;
     float baseFreq = 100.0f;
     float time = 0;
     bool active = false;
-    std::mt19937 rng;
 
     void NoteOn(float freq, float vel) override {
         baseFreq = freq;
@@ -213,19 +339,50 @@ public:
 
     float NextSample(float sampleRate) override {
         if (!active) return 0.0f;
-        float env = std::exp(-time / decay);
-        float pitchEnv = std::exp(-time / (decay * 0.15f));
-        // 808 style pitch drop: rapid fall from high to low
+
+        float env = std::exp(-time / std::max(0.001f, decay));
+        float pitchEnv = std::exp(-time / std::max(0.001f, decay * 0.15f));
+
+        // 1. Noise Source with Color Blending
+        float n_brown = noiseGen.Next(NoiseType::NOISE_BROWNIAN);
+        float n_pink = noiseGen.Next(NoiseType::NOISE_PINK);
+        float n_white = noiseGen.Next(NoiseType::NOISE_WHITE);
+
+        float noiseSource;
+        if (noiseColor < 0.5f) {
+            float t = noiseColor * 2.0f;
+            noiseSource = n_brown * (1.0f - t) + n_pink * t;
+        } else {
+            float t = (noiseColor - 0.5f) * 2.0f;
+            noiseSource = n_pink * (1.0f - t) + n_white * t;
+        }
+
+        // 2. Scale Noise (Korg 770 style pitch tracking for noise)
+        // We use the base frequency to modulate the noise pulse/edge if needed,
+        // but here we simulate it via resonant filter tracking.
+        float noiseTrackCutoff = filter.cutoff + (baseFreq * noiseScale);
+
+        // 3. Tone Source (Dual OSC for metallic/snare body)
         float freq = baseFreq * (1.0f + sweep * 20.0f * pitchEnv);
-        float osc = std::sin(2.0f * M_PI * phase);
-        float noise = GenerateOsc(OscType::NOISE, 0, rng);
-        // Mix oscillator and noise
-        float raw = (osc * (1.0f - noiseMix) + noise * noiseMix);
-        // Pinged Filter: The filter itself is excited by the envelope
-        // For an 808 kick, the resonance should be high and tuned low
+        float osc1 = std::sin(2.0f * (float)M_PI * phase1);
+        float osc2 = std::sin(2.0f * (float)M_PI * phase2);
+        float toneSource = (osc1 * 0.6f + osc2 * 0.4f);
+
+        // Mix components
+        float raw = (toneSource * (1.0f - noiseMix)) + (noiseSource * noiseMix);
+
+        // Apply Filter (tracked by noiseScale)
+        float currentCutoff = filter.cutoff;
+        filter.cutoff = std::clamp(noiseTrackCutoff, 20.0f, 18000.0f);
         float out = filter.Process(raw, sampleRate, env) * env;
-        phase += freq / sampleRate;
-        if (phase >= 1.0f) phase -= 1.0f;
+        filter.cutoff = currentCutoff; // Restore
+
+        // Update Phases
+        phase1 += freq / sampleRate;
+        if (phase1 >= 1.0f) phase1 -= 1.0f;
+        phase2 += (freq * toneRatio) / sampleRate;
+        if (phase2 >= 1.0f) phase2 -= 1.0f;
+
         time += 1.0f / sampleRate;
         if (env < 0.001f) active = false;
         return out;

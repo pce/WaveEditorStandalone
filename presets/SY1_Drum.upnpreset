@@ -1,0 +1,38 @@
+{
+    "name": "SY-1 Drum",
+    "engine_type": "DRUM_PERC",
+    "osc1_type": 0,
+    "osc2_type": 2,
+    "osc_mix": 0.20000000298023224,
+    "detune": 0.004999999888241291,
+    "octave_offset": 1,
+    "gain": 1.2000000476837158,
+    "noise_color": 0.5,
+    "noise_scale": 0.4000000059604645,
+    "tone_mix": 0.0,
+    "tone_ratio": 1.4800000190734863,
+    "envelope": {
+        "attack": 0.0010000000474974513,
+        "decay": 0.11999999731779099,
+        "sustain": 0.0,
+        "release": 0.20000000298023224
+    },
+    "filter": {
+        "type": 0,
+        "cutoff": 1550.0,
+        "resonance": 4.0,
+        "env_mod": 1.5
+    },
+    "delay": {
+        "enabled": false,
+        "ms": 250.0,
+        "feedback": 0.4000000059604645,
+        "mix": 0.30000001192092896
+    },
+    "eq": {
+        "enabled": false,
+        "freq": 1000.0,
+        "gain_db": 0.0,
+        "q": 1.0
+    }
+}

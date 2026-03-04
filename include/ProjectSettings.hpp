@@ -56,6 +56,8 @@ struct ProjectTrack {
     int steps = 16;
     float gain = 1.0f;
     float pan = 0.0f;
+    bool muted = false;
+    bool solo = false;
     int type = 0;
     float tune = 1.0f;
     float attack = 0.01f;
@@ -79,6 +81,17 @@ struct ProjectTrack {
 
     int filter_type = 0;
     float filter_env_mod = 0.0f;
+
+    // Track FX
+    bool eq_enabled = false;
+    float eq_freq = 1000.0f;
+    float eq_gain = 0.0f;
+    float eq_q = 1.0f;
+
+    bool delay_enabled = false;
+    float delay_ms = 250.0f;
+    float delay_feedback = 0.4f;
+    float delay_mix = 0.3f;
 };
 
 struct UpnPreset {

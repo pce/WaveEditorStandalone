@@ -2,6 +2,7 @@
 #define UPN_PLAYER_HPP
 
 #include "../../../include/UpnEngine.hpp"
+#include "../../../include/WaveGenerator.hpp"
 #include <vector>
 #include <string>
 #include <memory>
@@ -49,11 +50,20 @@ public:
     void Start() { is_playing_ = true; }
     void Stop() { is_playing_ = false; }
 
-    void AddTrack(int type, const std::string& name) {
+    void AddTrack(EngineType type, const std::string& name) {
         std::unique_ptr<Voice> voice;
-        if (type == 0) voice = std::make_unique<BassSynth>();
-        else if (type == 1) voice = std::make_unique<DrumSynth>();
-        else voice = std::make_unique<DroneSynth>();
+        switch (type) {
+            case EngineType::BASS_LEAD:
+            case EngineType::CHORD_STAB:
+                voice = std::make_unique<BassSynth>();
+                break;
+            case EngineType::DRUM_PERC:
+                voice = std::make_unique<DrumSynth>();
+                break;
+            case EngineType::DRONE_TEXTURE:
+                voice = std::make_unique<DroneSynth>();
+                break;
+        }
 
         tracks_.emplace_back(name, std::move(voice));
     }
@@ -95,7 +105,7 @@ public:
                 // Apply to all tracks for now (global init)
                 for(auto& t : tracks_) t.ApplySysEx(sysex);
             }
-            // Add Note parsing logic here for full MIDI sequence playback
+            // TODO:Add Note parsing logic here for full MIDI sequence playback
         }
         return true;
     }
@@ -150,12 +160,12 @@ public:
 
     void BootstrapDefaultTracks() {
         // Track 0: Kick
-        AddTrack(1, "Kick Track");
+        AddTrack(EngineType::DRUM_PERC, "Kick Track");
         auto& kick = tracks_[0];
         for(int i=0; i<16; i+=4) kick.steps[i] = {true, 60.0f, 0.9f, 0.1f};
 
         // Track 1: Bass
-        AddTrack(0, "Bass Track");
+        AddTrack(EngineType::BASS_LEAD, "Bass Track");
         auto& bass = tracks_[1];
         bass.steps[2] = {true, 110.0f, 0.7f, 0.1f};
         bass.steps[6] = {true, 110.0f, 0.7f, 0.1f};

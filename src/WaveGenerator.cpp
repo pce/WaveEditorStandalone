@@ -2,10 +2,13 @@
 #include <algorithm>
 #include <cmath>
 #include <iostream>
+#include <fstream>
+#include <filesystem>
 
 WaveGenerator::WaveGenerator() {
     random_generator_.seed(std::random_device{}());
     LoadDefaultPresets();
+    LoadAllPresets("presets");
 }
 
 WaveGenerator::~WaveGenerator() {}
@@ -20,6 +23,7 @@ void WaveGenerator::CreateDefaultPresets() {
     // Pure Sine
     SynthPreset sine;
     sine.name = "Pure Sine";
+    sine.engine_type = EngineType::BASS_LEAD;
     sine.osc1_type = Upn::OscType::SINE;
     sine.osc_mix = 0.0f;
     sine.envelope.attack = 0.01f;
@@ -31,6 +35,7 @@ void WaveGenerator::CreateDefaultPresets() {
     // Fat Bass
     SynthPreset bass;
     bass.name = "Fat Bass";
+    bass.engine_type = EngineType::BASS_LEAD;
     bass.osc1_type = Upn::OscType::SAWTOOTH;
     bass.osc2_type = Upn::OscType::SQUARE;
     bass.osc_mix = 0.4f;
@@ -46,6 +51,7 @@ void WaveGenerator::CreateDefaultPresets() {
     // 303 Acid
     SynthPreset tb303;
     tb303.name = "303 Acid";
+    tb303.engine_type = EngineType::BASS_LEAD;
     tb303.osc1_type = Upn::OscType::SAWTOOTH;
     tb303.osc_mix = 0.0f;
     tb303.filter.cutoff = 400.0f;
@@ -60,19 +66,64 @@ void WaveGenerator::CreateDefaultPresets() {
     // SY-1 Drum (Higher octave, metallic ping)
     SynthPreset sy1;
     sy1.name = "SY-1 Drum";
+    sy1.engine_type = EngineType::DRUM_PERC;
     sy1.osc1_type = Upn::OscType::SINE;
     sy1.osc_mix = 0.2f; // Slight noise mix
-    sy1.filter.cutoff = 2500.0f;
+    sy1.filter.cutoff = 1550.0f;
     sy1.filter.resonance = 4.0f;
     sy1.filter.env_mod = 1.5f;
     sy1.envelope.decay = 0.12f;
     sy1.octave_offset = 1;
+    sy1.noise_color = 0.5f; // Pink
+    sy1.noise_scale = 0.4f; // Pitch tracking noise
     sy1.gain = 1.2f;
     AddPreset(sy1.name, sy1);
+
+    // Noise Snare (Tone + Noise)
+    SynthPreset snare;
+    snare.name = "Noise Snare";
+    snare.engine_type = EngineType::DRUM_PERC;
+    snare.envelope.decay = 0.15f;
+    snare.filter.cutoff = 1200.0f;
+    snare.filter.resonance = 1.5f;
+    snare.osc_mix = 0.7f; // High noise mix
+    snare.noise_color = 0.7f; // Pink-White
+    snare.tone_mix = 0.4f; // Add tonal body
+    snare.tone_ratio = 1.6f;
+    snare.gain = 1.3f;
+    AddPreset(snare.name, snare);
+
+    // Metallic Cowbell
+    SynthPreset cowbell;
+    cowbell.name = "Cowbell";
+    cowbell.engine_type = EngineType::DRUM_PERC;
+    cowbell.envelope.decay = 0.3f;
+    cowbell.filter.cutoff = 2500.0f;
+    cowbell.filter.resonance = 3.0f;
+    cowbell.osc_mix = 0.2f; // Low noise
+    cowbell.tone_mix = 0.9f; // Mostly tone
+    cowbell.tone_ratio = 1.481f; // Classic metallic ratio
+    cowbell.octave_offset = 1;
+    cowbell.gain = 1.1f;
+    AddPreset(cowbell.name, cowbell);
+
+    // Hi-Hat / Cymbal
+    SynthPreset hat;
+    hat.name = "Hi-Hat";
+    hat.engine_type = EngineType::DRUM_PERC;
+    hat.envelope.decay = 0.05f;
+    hat.filter.cutoff = 8000.0f;
+    hat.filter.resonance = 1.2f;
+    hat.osc_mix = 0.9f; // Pure noise
+    hat.noise_color = 1.0f; // White noise
+    hat.noise_scale = 0.8f; // High frequency tracking
+    hat.gain = 1.0f;
+    AddPreset(hat.name, hat);
 
     // 808 Kick (Low octave, deep sub)
     SynthPreset kick;
     kick.name = "808 Kick";
+    kick.engine_type = EngineType::DRUM_PERC;
     kick.osc1_type = Upn::OscType::SINE;
     kick.octave_offset = -2;
     kick.envelope.decay = 0.8f;
@@ -86,6 +137,7 @@ void WaveGenerator::CreateDefaultPresets() {
     // Drone Synth (Thick texture)
     SynthPreset drone;
     drone.name = "Deep Drone";
+    drone.engine_type = EngineType::DRONE_TEXTURE;
     drone.osc1_type = Upn::OscType::SAWTOOTH;
     drone.osc2_type = Upn::OscType::SINE;
     drone.osc_mix = 0.6f;
@@ -102,13 +154,14 @@ void WaveGenerator::CreateDefaultPresets() {
     // Chord Stab (Pluck Chord)
     SynthPreset stab;
     stab.name = "Chord Stab";
+    stab.engine_type = EngineType::CHORD_STAB;
     stab.osc1_type = Upn::OscType::SAWTOOTH;
     stab.osc2_type = Upn::OscType::SQUARE;
     stab.osc_mix = 0.5f;
     stab.detune = 0.008f;
-    stab.filter.cutoff = 1200.0f;
+    stab.filter.cutoff = 1550.0f;
     stab.filter.resonance = 2.5f;
-    stab.filter.env_mod = 1.8f;
+    stab.filter.env_mod = 0.73f;
     stab.envelope.attack = 0.002f;
     stab.envelope.decay = 0.15f;
     stab.envelope.sustain = 0.0f;
@@ -117,13 +170,71 @@ void WaveGenerator::CreateDefaultPresets() {
 }
 
 void WaveGenerator::AddPreset(const std::string& name, const SynthPreset& preset) {
+    if (presets_.find(name) == presets_.end()) {
+        presetNames.push_back(name);
+    }
     presets_[name] = preset;
-    presetNames.push_back(name);
 }
 
 void WaveGenerator::RemovePreset(const std::string& name) {
     presets_.erase(name);
     presetNames.erase(std::remove(presetNames.begin(), presetNames.end(), name), presetNames.end());
+}
+
+bool WaveGenerator::SavePresetToFile(const std::string& name, const std::string& directory) {
+    auto it = presets_.find(name);
+    if (it == presets_.end()) return false;
+
+    try {
+        if (!std::filesystem::exists(directory)) {
+            std::filesystem::create_directories(directory);
+        }
+
+        std::string filename = name;
+        std::replace(filename.begin(), filename.end(), ' ', '_');
+        std::string path = directory + "/" + filename + ".upnpreset";
+
+        json j = it->second;
+        std::ofstream file(path);
+        if (file.is_open()) {
+            file << j.dump(4);
+            return true;
+        }
+    } catch (const std::exception& e) {
+        std::cerr << "Error saving preset: " << e.what() << std::endl;
+    }
+    return false;
+}
+
+bool WaveGenerator::LoadPresetFromFile(const std::string& path, const std::string& directory) {
+    try {
+        std::ifstream file(path);
+        if (!file.is_open()) return false;
+
+        json j;
+        file >> j;
+        SynthPreset preset;
+        preset.from_json(j);
+        AddPreset(preset.name, preset);
+        return true;
+    } catch (const std::exception& e) {
+        std::cerr << "Error loading preset " << path << ": " << e.what() << std::endl;
+    }
+    return false;
+}
+
+void WaveGenerator::LoadAllPresets(const std::string& directory) {
+    try {
+        if (!std::filesystem::exists(directory)) return;
+
+        for (const auto& entry : std::filesystem::directory_iterator(directory)) {
+            if (entry.path().extension() == ".upnpreset") {
+                LoadPresetFromFile(entry.path().string(), directory);
+            }
+        }
+    } catch (const std::exception& e) {
+        std::cerr << "Error scanning presets directory: " << e.what() << std::endl;
+    }
 }
 
 const SynthPreset* WaveGenerator::GetPreset(const std::string& name) const {
@@ -153,7 +264,7 @@ std::vector<float> WaveGenerator::GenerateWave(const SynthPreset& preset, float 
     std::vector<float> buffer(num_samples, 0.0f);
 
     // Handle Chords/Stabs for specific presets
-    if (preset.name == "Chord Stab") {
+    if (preset.engine_type == EngineType::CHORD_STAB) {
         std::vector<int> chord_intervals = {0, 3, 7, 10}; // Minor 7th default
         size_t total_samples = static_cast<size_t>(duration * sample_rate);
         std::vector<float> buffer(total_samples, 0.0f);
@@ -183,13 +294,18 @@ std::vector<float> WaveGenerator::GenerateWave(const SynthPreset& preset, float 
     float tuned_freq = frequency * std::pow(2.0f, (float)preset.octave_offset);
 
     // Route to appropriate UpnEngine Voice based on preset characteristics
-    if (preset.name.find("Drone") != std::string::npos) {
+    if (preset.engine_type == EngineType::DRONE_TEXTURE) {
         auto drone = std::make_unique<Upn::DroneSynth>();
         voice = std::move(drone);
-    } else if (preset.name.find("Drum") != std::string::npos || preset.name.find("Kick") != std::string::npos) {
+    } else if (preset.engine_type == EngineType::DRUM_PERC) {
         auto drum = std::make_unique<Upn::DrumSynth>();
         drum->decay = preset.envelope.decay;
         drum->sweep = preset.filter.env_mod;
+        drum->noiseMix = preset.osc_mix;
+        drum->noiseColor = preset.noise_color;
+        drum->noiseScale = preset.noise_scale;
+        drum->toneMix = preset.tone_mix;
+        drum->toneRatio = preset.tone_ratio;
         drum->filter = preset.filter;
         voice = std::move(drum);
         frequency = tuned_freq;
@@ -209,6 +325,28 @@ std::vector<float> WaveGenerator::GenerateWave(const SynthPreset& preset, float 
         for (size_t i = 0; i < num_samples; ++i) {
             buffer[i] = voice->NextSample(sample_rate) * preset.gain;
         }
+    }
+
+    // --- Post-Processing Effects ---
+
+    // 1. Parametric EQ
+    if (preset.eq_enabled) {
+        Upn::EQBand eq;
+        eq.frequency = preset.eq_freq;
+        eq.gain_db = preset.eq_gain_db;
+        eq.Q = preset.eq_q;
+        eq.UpdateCoefficients(sample_rate);
+        for (float& s : buffer) s = eq.Process(s);
+    }
+
+    // 2. BBD Delay
+    if (preset.delay_enabled) {
+        Upn::Delay delay;
+        delay.dry_mix = 1.0f;
+        delay.wet_mix = preset.delay_mix;
+        delay.feedback = preset.delay_feedback;
+        delay.SetTime(preset.delay_ms, sample_rate);
+        for (float& s : buffer) s = delay.Process(s);
     }
 
     NormalizeWaveform(buffer);
@@ -232,6 +370,30 @@ std::vector<float> WaveGenerator::GenerateSequenceBuffer(const std::string& pres
 
         for (size_t i = 0; i < note_wave.size() && (start_idx + i) < buffer.size(); ++i) {
             buffer[start_idx + i] += note_wave[i];
+        }
+    }
+
+    // Apply Track-level FX if preset is part of a track (Placeholder for professional mixer integration)
+    const SynthPreset* preset = GetPreset(preset_name);
+    if (preset) {
+        // Apply Track EQ
+        if (preset->eq_enabled) {
+            Upn::EQBand eq;
+            eq.frequency = preset->eq_freq;
+            eq.gain_db = preset->eq_gain_db;
+            eq.Q = preset->eq_q;
+            eq.UpdateCoefficients(sample_rate);
+            for (float& s : buffer) s = eq.Process(s);
+        }
+
+        // Apply Track Delay
+        if (preset->delay_enabled) {
+            Upn::Delay delay;
+            delay.dry_mix = 1.0f;
+            delay.wet_mix = preset->delay_mix;
+            delay.feedback = preset->delay_feedback;
+            delay.SetTime(preset->delay_ms, sample_rate);
+            for (float& s : buffer) s = delay.Process(s);
         }
     }
 

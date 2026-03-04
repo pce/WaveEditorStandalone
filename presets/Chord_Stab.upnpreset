@@ -1,0 +1,38 @@
+{
+    "name": "Chord Stab",
+    "engine_type": "CHORD_STAB",
+    "osc1_type": 1,
+    "osc2_type": 2,
+    "osc_mix": 0.5,
+    "detune": 0.00800000037997961,
+    "octave_offset": 0,
+    "gain": 1.0,
+    "noise_color": 0.5,
+    "noise_scale": 0.0,
+    "tone_mix": 0.0,
+    "tone_ratio": 1.4800000190734863,
+    "envelope": {
+        "attack": 0.0020000000949949026,
+        "decay": 0.15000000596046448,
+        "sustain": 0.0,
+        "release": 0.10000000149011612
+    },
+    "filter": {
+        "type": 0,
+        "cutoff": 1550.0,
+        "resonance": 2.5,
+        "env_mod": 0.7300000190734863
+    },
+    "delay": {
+        "enabled": true,
+        "ms": 250.0,
+        "feedback": 0.4000000059604645,
+        "mix": 0.30000001192092896
+    },
+    "eq": {
+        "enabled": false,
+        "freq": 1000.0,
+        "gain_db": 0.0,
+        "q": 1.0
+    }
+}

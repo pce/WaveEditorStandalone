@@ -50,6 +50,7 @@ public:
 
     // Sound generation methods
     void GenerateWaveform(const std::string& preset, float frequency, float duration, float velocity = 1.0f);
+    void GenerateWaveform(const SynthPreset& preset, float frequency, float duration, float velocity = 1.0f);
     void GenerateScale(const std::string& preset, const std::string& root_note, const std::string& scale_type, int octave);
     void GenerateArpeggio(const std::string& preset, const std::string& root_note, const std::string& chord_type, int octave, float tempo);
     void GenerateEuclidean(const std::string& preset, const std::string& root_note, const std::string& scale_type, int octave, int steps, int pulses, float tempo);
@@ -67,6 +68,8 @@ public:
     // Project Persistence
     bool LoadProject(const std::string& filePath);
     bool SaveProject(const std::string& filePath);
+    bool SaveUserSettings();
+    bool LoadUserSettings();
 
     // Export/Save
     void SaveAsWAV(const std::string& filename);
@@ -95,6 +98,7 @@ private:
     std::unique_ptr<AssetsPanel> assets_panel_;
     InputConfig input_config_;
     std::string current_preset_;
+    char preset_name_input_[64];
     char note_input_[32];
     float generation_duration_;
     float generation_velocity_;
