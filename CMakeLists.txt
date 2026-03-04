@@ -1,92 +1,126 @@
 cmake_minimum_required(VERSION 3.24)
-
 project(WaveEditorStandalone VERSION 1.0)
 
 set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-# Suppress C23 extension warnings from miniaudio
-if(CMAKE_CXX_COMPILER_ID MATCHES "Clang" OR CMAKE_CXX_COMPILER_ID MATCHES "GNU")
-    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wno-c23-extensions")
+# --- DIRECTORIES ---
+set(INCLUDE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/include)
+set(SRC_DIR ${CMAKE_CURRENT_SOURCE_DIR}/src)
+
+# --- MAIN STANDALONE EDITOR TARGET ---
+set(MAIN_SRC_FILES
+    ${SRC_DIR}/main.cpp
+    ${SRC_DIR}/WaveEditor.cpp
+    ${SRC_DIR}/WaveGenerator.cpp
+    ${SRC_DIR}/AssetsPanel.cpp
+)
+
+# Initialize the executable target early so we can attach properties to it
+add_executable(WaveEditorStandalone ${MAIN_SRC_FILES})
+
+# --- DEPENDENCY MANAGEMENT (VCPKG OR FETCHCONTENT) ---
+if(NOT CMAKE_TOOLCHAIN_FILE)
+    message(STATUS "VCPKG toolchain not detected. Falling back to FetchContent.")
+    include(FetchContent)
+
+    # SDL2 Fallback
+    FetchContent_Declare(SDL2 GIT_REPOSITORY https://github.com/libsdl-org/SDL.git GIT_TAG SDL2)
+    FetchContent_MakeAvailable(SDL2)
+
+    # ImGui Fallback
+    FetchContent_Declare(ImGui GIT_REPOSITORY https://github.com/ocornut/imgui.git GIT_TAG v1.91.3)
+    FetchContent_MakeAvailable(ImGui)
+    add_library(imgui_lib STATIC
+        ${imgui_SOURCE_DIR}/imgui.cpp
+        ${imgui_SOURCE_DIR}/imgui_draw.cpp
+        ${imgui_SOURCE_DIR}/imgui_widgets.cpp
+        ${imgui_SOURCE_DIR}/imgui_tables.cpp
+    )
+    target_include_directories(imgui_lib PUBLIC ${imgui_SOURCE_DIR})
+    set(IMGUI_BACKEND_DIR ${imgui_SOURCE_DIR}/backends)
+    add_library(imgui::imgui ALIAS imgui_lib)
+
+    # Raylib Fallback
+    FetchContent_Declare(raylib GIT_REPOSITORY https://github.com/raysan5/raylib.git GIT_TAG master)
+    set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+    FetchContent_MakeAvailable(raylib)
+else()
+    # vcpkg-based discovery
+    find_package(SDL2 CONFIG REQUIRED)
+    find_package(imgui CONFIG REQUIRED)
+    find_package(raylib CONFIG REQUIRED)
+
+    # Locate ImGui backends in vcpkg
+    get_target_property(IMGUI_INCLUDE_DIR imgui::imgui INTERFACE_INCLUDE_DIRECTORIES)
+    find_path(IMGUI_BACKEND_DIR imgui_impl_sdl2.cpp
+        PATHS ${IMGUI_INCLUDE_DIR}/../bindings ${IMGUI_INCLUDE_DIR}/backends ${IMGUI_INCLUDE_DIR}
+        REQUIRED
+    )
 endif()
 
-set(STANDALONE_DIR ${PROJECT_SOURCE_DIR})
-
-# Source files for the standalone app - updated for new src directory
-set(SRC_FILES
-    ${STANDALONE_DIR}/src/main.cpp
-    ${STANDALONE_DIR}/src/WaveEditor.cpp
-    ${STANDALONE_DIR}/src/WaveGenerator.cpp
-    ${STANDALONE_DIR}/src/AssetsPanel.cpp
-)
-
-add_executable(${PROJECT_NAME} ${SRC_FILES})
-
-# Include directories - updated for new include directory
-target_include_directories(${PROJECT_NAME} PRIVATE
-    ${STANDALONE_DIR}/include
-)
-
+# --- MINIAUDIO (Header-only) ---
 include(FetchContent)
-
-# IMGUI
-FetchContent_Declare(
-    ImGui
-    GIT_REPOSITORY https://github.com/ocornut/imgui.git
-    GIT_TAG v1.91.3
-)
-FetchContent_MakeAvailable(ImGui)
-
-# Build ImGui as a separate static library
-add_library(imgui STATIC
-    ${imgui_SOURCE_DIR}/imgui.cpp
-    ${imgui_SOURCE_DIR}/imgui_draw.cpp
-    ${imgui_SOURCE_DIR}/imgui_widgets.cpp
-    ${imgui_SOURCE_DIR}/imgui_tables.cpp
-)
-target_include_directories(imgui PUBLIC ${imgui_SOURCE_DIR})
-
-# SDL2
-FetchContent_Declare(
-    SDL2
-    GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
-    GIT_TAG SDL2
-)
-FetchContent_MakeAvailable(SDL2)
-target_include_directories(${PROJECT_NAME} PRIVATE ${sdl2_SOURCE_DIR}/include)
-
-# Miniaudio
-FetchContent_Declare(
-    miniaudio
-    GIT_REPOSITORY https://github.com/mackron/miniaudio.git
-    GIT_TAG master
-)
+FetchContent_Declare(miniaudio GIT_REPOSITORY https://github.com/mackron/miniaudio.git GIT_TAG master)
 FetchContent_MakeAvailable(miniaudio)
-target_include_directories(${PROJECT_NAME} PRIVATE ${miniaudio_SOURCE_DIR})
+target_include_directories(WaveEditorStandalone PRIVATE ${miniaudio_SOURCE_DIR})
 
-# ImGui SDL2 and OpenGL backends
-target_sources(${PROJECT_NAME} PRIVATE
-    ${imgui_SOURCE_DIR}/backends/imgui_impl_sdl2.cpp
-    ${imgui_SOURCE_DIR}/backends/imgui_impl_opengl3.cpp
-)
-target_include_directories(${PROJECT_NAME} PRIVATE
-    ${imgui_SOURCE_DIR}/backends
-)
-
-# OpenGL linking
+# --- OPENGL ---
 find_package(OpenGL REQUIRED)
-target_link_libraries(${PROJECT_NAME} PRIVATE OpenGL::GL)
 
-if (WIN32)
-    target_link_libraries(${PROJECT_NAME} PRIVATE opengl32)
-elseif (APPLE)
-    find_library(OPENGL_FRAMEWORK OpenGL)
-    target_link_libraries(${PROJECT_NAME} PRIVATE ${OPENGL_FRAMEWORK})
-elseif (UNIX)
-    target_link_libraries(${PROJECT_NAME} PRIVATE GL)
+# --- CONFIGURE MAIN TARGET ---
+target_sources(WaveEditorStandalone PRIVATE
+    ${IMGUI_BACKEND_DIR}/imgui_impl_sdl2.cpp
+    ${IMGUI_BACKEND_DIR}/imgui_impl_opengl3.cpp
+)
+
+target_include_directories(WaveEditorStandalone PRIVATE
+    ${INCLUDE_DIR}
+    ${IMGUI_BACKEND_DIR}
+)
+
+target_link_libraries(WaveEditorStandalone PRIVATE
+    imgui::imgui
+    SDL2::SDL2
+    SDL2::SDL2main
+    OpenGL::GL
+)
+
+# --- RAYLIB EXAMPLE TARGET ---
+set(RAYLIB_EXAMPLE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/examples/raylib)
+add_executable(UpnRaylibExample ${RAYLIB_EXAMPLE_DIR}/upn_example_raylib.cpp)
+
+target_include_directories(UpnRaylibExample PRIVATE
+    ${INCLUDE_DIR}
+    ${RAYLIB_EXAMPLE_DIR}/include
+)
+
+target_link_libraries(UpnRaylibExample PRIVATE raylib)
+
+# --- SYSTEM FRAMEWORKS (APPLE) ---
+if(APPLE)
+    find_library(COREAUDIO_FRAMEWORK CoreAudio)
+    find_library(AUDIOTOOLBOX_FRAMEWORK AudioToolbox)
+    find_library(COCOA_FRAMEWORK Cocoa)
+    find_library(IOKIT_FRAMEWORK IOKit)
+    find_library(COREVIDEO_FRAMEWORK CoreVideo)
+    set(APPLE_LIBS ${COREAUDIO_FRAMEWORK} ${AUDIOTOOLBOX_FRAMEWORK} ${COCOA_FRAMEWORK} ${IOKIT_FRAMEWORK} ${COREVIDEO_FRAMEWORK})
+    target_link_libraries(WaveEditorStandalone PRIVATE ${APPLE_LIBS})
+    target_link_libraries(UpnRaylibExample PRIVATE ${APPLE_LIBS})
 endif()
 
-# Link core libraries
-target_link_libraries(${PROJECT_NAME} PRIVATE imgui SDL2::SDL2 SDL2::SDL2main)
+# --- COMPILER TWEAKS ---
+if(CMAKE_CXX_COMPILER_ID MATCHES "Clang" OR CMAKE_CXX_COMPILER_ID MATCHES "GNU")
+    target_compile_options(WaveEditorStandalone PRIVATE -Wno-c23-extensions)
+    target_compile_options(UpnRaylibExample PRIVATE -Wno-c23-extensions)
+endif()
 
-message(STATUS "Building WaveEditor Standalone (XCode style src/include) with SDL2 and OpenGL")
+# --- POST-BUILD ASSETS ---
+add_custom_command(TARGET WaveEditorStandalone POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+    ${CMAKE_CURRENT_SOURCE_DIR}/sounds
+    $<TARGET_FILE_DIR:WaveEditorStandalone>/sounds
+)
+
+message(STATUS "Configured WaveEditor. Vcpkg: ${CMAKE_TOOLCHAIN_FILE}")

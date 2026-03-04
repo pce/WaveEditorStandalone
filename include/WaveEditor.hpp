@@ -12,6 +12,7 @@
  #include "WaveGenerator.hpp"
  #include "History.hpp"
  #include "AssetsPanel.hpp"
+ #include "ProjectSettings.hpp"
 
 class WaveEditor {
 public:
@@ -53,6 +54,14 @@ public:
     void GenerateArpeggio(const std::string& preset, const std::string& root_note, const std::string& chord_type, int octave, float tempo);
     void GenerateEuclidean(const std::string& preset, const std::string& root_note, const std::string& scale_type, int octave, int steps, int pulses, float tempo);
     void UpdateSequenceFromGrid();
+
+    // Tab drawing methods
+    void DrawPresetsTab();
+    void DrawSettingsTab();
+
+    // Project Persistence
+    bool LoadProject(const std::string& filePath);
+    bool SaveProject(const std::string& filePath);
 
     // Export/Save
     void SaveAsWAV(const std::string& filename);
@@ -106,6 +115,9 @@ private:
     int fx_bars_ = 1;
     bool fx_quantize_ = false;
     float fx_gain_db_ = 0.0f;
+
+    // Project Data
+    ProjectData current_project_data_;
 
     // Generation status
     bool last_generation_success_;

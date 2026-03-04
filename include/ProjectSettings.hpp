@@ -1,0 +1,91 @@
+#ifndef PROJECT_SETTINGS_HPP
+#define PROJECT_SETTINGS_HPP
+
+#include <string>
+#include <vector>
+#include <map>
+
+struct ProjectMetadata {
+    std::string name = "Untitled Project";
+    std::string author = "User";
+    std::string description = "";
+    std::string version = "1.0";
+    double created = 0.0;
+    double modified = 0.0;
+};
+
+enum class UITheme {
+    DARK_MODERN,
+    EARTH_TONES_DARK,
+    SOLARIZED_DARK,
+    SOLARIZED_LIGHT,
+    MONOKAI_PRO
+};
+
+struct ProjectSettings {
+    float master_volume = 1.0f;
+    float master_tempo = 120.0f;
+    int sample_rate = 44100;
+    int bit_depth = 16;
+    bool auto_save = true;
+    int auto_save_interval = 300;
+    int audio_buffer_size = 1024;
+    std::string audio_driver = "default";
+    int audio_channels = 2;
+    bool show_wave_editor = true;
+    bool show_sequencer = true;
+    bool show_properties = true;
+    float ui_scale = 1.0f;
+    UITheme theme = UITheme::DARK_MODERN;
+    std::string default_export_path = "./exports/";
+    std::string default_export_format = "wav";
+    int export_quality = 16;
+};
+
+// Simplified Track representation for future use
+struct ProjectTrack {
+    std::string name;
+    int steps = 16;
+    float gain = 1.0f;
+    float pan = 0.0f;
+    int type = 0;
+    float tune = 1.0f;
+    float attack = 0.01f;
+    float decay = 0.1f;
+    float sustain = 0.7f;
+    float release = 0.1f;
+    float cutoff = 1000.0f;
+    float resonance = 0.7f;
+    std::string wav_file = "";
+
+    // Full Engine Parameters
+    int osc1_type = 0;
+    int osc2_type = 1;
+    float osc_mix = 0.5f;
+    float osc_detune = 0.005f;
+
+    float env_attack = 0.01f;
+    float env_decay = 0.1f;
+    float env_sustain = 0.7f;
+    float env_release = 0.2f;
+
+    int filter_type = 0;
+    float filter_env_mod = 0.0f;
+};
+
+struct UpnPreset {
+    std::string name;
+    std::string category;
+    ProjectTrack engine_settings;
+};
+
+struct ProjectData {
+    ProjectMetadata metadata;
+    ProjectSettings settings;
+    std::vector<ProjectTrack> tracks;
+
+    int grid_tempo = 120;
+    int grid_resolution = 16;
+};
+
+#endif // PROJECT_SETTINGS_HPP

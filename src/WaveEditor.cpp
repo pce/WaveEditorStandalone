@@ -87,6 +87,49 @@ void WaveEditor::ApplyTheme() {
     ImGuiStyle& style = ImGui::GetStyle();
     ImVec4* colors = style.Colors;
 
+    // Apply specific theme colors based on project settings
+    switch (current_project_data_.settings.theme) {
+        case UITheme::EARTH_TONES_DARK:
+            colors[ImGuiCol_WindowBg]           = ImVec4(0.12f, 0.10f, 0.08f, 1.00f);
+            colors[ImGuiCol_ChildBg]            = ImVec4(0.15f, 0.12f, 0.10f, 0.00f);
+            colors[ImGuiCol_Header]             = ImVec4(0.45f, 0.25f, 0.15f, 0.55f);
+            colors[ImGuiCol_Button]             = ImVec4(0.35f, 0.20f, 0.12f, 1.00f);
+            colors[ImGuiCol_SliderGrab]         = ImVec4(0.85f, 0.45f, 0.20f, 0.80f);
+            colors[ImGuiCol_TabActive]          = ImVec4(0.55f, 0.30f, 0.15f, 1.00f);
+            break;
+        case UITheme::SOLARIZED_DARK:
+            colors[ImGuiCol_WindowBg]           = ImVec4(0.00f, 0.17f, 0.21f, 1.00f);
+            colors[ImGuiCol_ChildBg]            = ImVec4(0.03f, 0.21f, 0.26f, 1.00f);
+            colors[ImGuiCol_Text]               = ImVec4(0.51f, 0.58f, 0.59f, 1.00f);
+            colors[ImGuiCol_Header]             = ImVec4(0.04f, 0.26f, 0.32f, 1.00f);
+            colors[ImGuiCol_Button]             = ImVec4(0.15f, 0.36f, 0.41f, 1.00f);
+            colors[ImGuiCol_SliderGrab]         = ImVec4(0.16f, 0.50f, 0.44f, 1.00f);
+            colors[ImGuiCol_TabActive]          = ImVec4(0.15f, 0.36f, 0.41f, 1.00f);
+            break;
+        case UITheme::SOLARIZED_LIGHT:
+            colors[ImGuiCol_WindowBg]           = ImVec4(0.99f, 0.96f, 0.89f, 1.00f);
+            colors[ImGuiCol_ChildBg]            = ImVec4(0.93f, 0.91f, 0.84f, 1.00f);
+            colors[ImGuiCol_Text]               = ImVec4(0.40f, 0.48f, 0.51f, 1.00f);
+            colors[ImGuiCol_Header]             = ImVec4(0.86f, 0.83f, 0.75f, 1.00f);
+            colors[ImGuiCol_Button]             = ImVec4(0.81f, 0.78f, 0.69f, 1.00f);
+            colors[ImGuiCol_SliderGrab]         = ImVec4(0.40f, 0.48f, 0.51f, 0.80f);
+            colors[ImGuiCol_TabActive]          = ImVec4(0.81f, 0.78f, 0.69f, 1.00f);
+            break;
+        case UITheme::MONOKAI_PRO:
+            colors[ImGuiCol_WindowBg]           = ImVec4(0.16f, 0.16f, 0.16f, 1.00f);
+            colors[ImGuiCol_Text]               = ImVec4(0.90f, 0.90f, 0.85f, 1.00f);
+            colors[ImGuiCol_Button]             = ImVec4(0.25f, 0.25f, 0.25f, 1.00f);
+            colors[ImGuiCol_Header]             = ImVec4(0.30f, 0.30f, 0.30f, 1.00f);
+            colors[ImGuiCol_SliderGrab]         = ImVec4(1.00f, 0.84f, 0.00f, 0.80f);
+            colors[ImGuiCol_TabActive]          = ImVec4(1.00f, 0.84f, 0.00f, 0.40f);
+            break;
+        default: // DARK_MODERN
+            colors[ImGuiCol_WindowBg]           = ImVec4(0.07f, 0.07f, 0.09f, 1.00f);
+            colors[ImGuiCol_Text]               = ImVec4(0.95f, 0.95f, 0.95f, 1.00f);
+            colors[ImGuiCol_SliderGrab]         = ImVec4(0.30f, 0.60f, 0.90f, 0.80f);
+            break;
+    }
+
     style.WindowRounding = 6.0f;
     style.ChildRounding = 3.0f;
     style.FrameRounding = 3.0f;
@@ -158,6 +201,10 @@ void WaveEditor::Render() {
             const char* path = (const char*)payload->Data;
             LoadFromWAV(path);
         }
+        if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("ASSET_PROJ")) {
+            const char* path = (const char*)payload->Data;
+            LoadProject(path);
+        }
         ImGui::EndDragDropTarget();
     }
 
@@ -189,6 +236,10 @@ void WaveEditor::Render() {
             assets_panel_->Render();
             ImGui::EndTabItem();
         }
+        if (ImGui::BeginTabItem(" Presets ")) {
+            DrawPresetsTab();
+            ImGui::EndTabItem();
+        }
         if (ImGui::BeginTabItem(" Generator ")) {
             DrawGenerationPanel();
             ImGui::EndTabItem();
@@ -199,6 +250,10 @@ void WaveEditor::Render() {
         }
         if (ImGui::BeginTabItem(" Effects ")) {
             DrawEffectsPanel();
+            ImGui::EndTabItem();
+        }
+        if (ImGui::BeginTabItem(" Settings ")) {
+            DrawSettingsTab();
             ImGui::EndTabItem();
         }
         if (ImGui::BeginTabItem(" Export ")) {
@@ -226,6 +281,10 @@ void WaveEditor::DrawWaveform() {
         if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("ASSET_WAV")) {
             const char* path = (const char*)payload->Data;
             LoadFromWAV(path);
+        }
+        if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("ASSET_PROJ")) {
+            const char* path = (const char*)payload->Data;
+            LoadProject(path);
         }
         ImGui::EndDragDropTarget();
     }
@@ -360,7 +419,16 @@ void WaveEditor::DrawGenerationPanel() {
 
     // Root Note Dropdown
     static const char* root_notes[] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+    static const char* scale_types_list[] = { "major", "minor", "pentatonic", "chromatic", "phrygian", "lydian", "acid" };
+    static const char* arp_modes_list[] = { "up", "down", "updown", "random" };
     static int current_root_idx = 0;
+    static int current_scale_idx = 0;
+    static int current_arp_mode_idx = 0;
+
+    static int euclid_steps = 16;
+    static int euclid_pulses = 7;
+    static float tempo = 120.0f;
+
     if (ImGui::BeginCombo("Root Note##Gen", root_notes[current_root_idx])) {
         for (int n = 0; n < 12; n++) {
             bool is_selected = (current_root_idx == n);
@@ -373,12 +441,10 @@ void WaveEditor::DrawGenerationPanel() {
     }
 
     // Scale Type Dropdown
-    static const char* scale_types[] = { "major", "minor", "pentatonic", "chromatic", "phrygian", "lydian", "acid" };
-    static int current_scale_idx = 0;
-    if (ImGui::BeginCombo("Scale/Chord##Gen", scale_types[current_scale_idx])) {
+    if (ImGui::BeginCombo("Scale/Chord##Gen", scale_types_list[current_scale_idx])) {
         for (int n = 0; n < 7; n++) {
             bool is_selected = (current_scale_idx == n);
-            if (ImGui::Selectable(scale_types[n], is_selected)) {
+            if (ImGui::Selectable(scale_types_list[n], is_selected)) {
                 current_scale_idx = n;
             }
         }
@@ -386,12 +452,10 @@ void WaveEditor::DrawGenerationPanel() {
     }
 
     // Arpeggio Mode Dropdown
-    static const char* arp_modes[] = { "up", "down", "updown", "random" };
-    static int current_arp_mode_idx = 0;
-    if (ImGui::BeginCombo("Arp Mode##Gen", arp_modes[current_arp_mode_idx])) {
+    if (ImGui::BeginCombo("Arp Mode##Gen", arp_modes_list[current_arp_mode_idx])) {
         for (int n = 0; n < 4; n++) {
             bool is_selected = (current_arp_mode_idx == n);
-            if (ImGui::Selectable(arp_modes[n], is_selected)) {
+            if (ImGui::Selectable(arp_modes_list[n], is_selected)) {
                 current_arp_mode_idx = n;
             }
         }
@@ -404,9 +468,7 @@ void WaveEditor::DrawGenerationPanel() {
 
     ImGui::Separator();
     ImGui::Text("Sequence / Pattern");
-    static int euclid_steps = 16;
-    static int euclid_pulses = 7;
-    static float tempo = 120.0f;
+
     ImGui::SliderInt("Steps", &euclid_steps, 1, 32);
     ImGui::SliderInt("Pulses", &euclid_pulses, 0, euclid_steps);
     ImGui::SliderFloat("Tempo", &tempo, 40.0f, 240.0f);
@@ -418,13 +480,127 @@ void WaveEditor::DrawGenerationPanel() {
 
     ImGui::SameLine();
     if (ImGui::Button("Arpeggio")) {
-        std::string full_type = std::string(scale_types[current_scale_idx]) + " " + arp_modes[current_arp_mode_idx];
+        std::string full_type = std::string(scale_types_list[current_scale_idx]) + " " + arp_modes_list[current_arp_mode_idx];
         GenerateArpeggio(current_preset_, note_input_, full_type, generation_octave_, tempo);
     }
 
     ImGui::SameLine();
     if (ImGui::Button("Euclidean")) {
-        GenerateEuclidean(current_preset_, note_input_, scale_types[current_scale_idx], generation_octave_, euclid_steps, euclid_pulses, tempo);
+        GenerateEuclidean(current_preset_, note_input_, scale_types_list[current_scale_idx], generation_octave_, euclid_steps, euclid_pulses, tempo);
+    }
+}
+
+void WaveEditor::DrawPresetsTab() {
+    auto preset_list = wave_generator_->GetPresetNames();
+    static int selected_preset_idx = 0;
+    bool changed = false;
+
+    // Split view: List on left, Editing on right
+    if (ImGui::BeginTable("PresetsLayout", 2, ImGuiTableFlags_Resizable)) {
+        ImGui::TableSetupColumn("List", ImGuiTableColumnFlags_WidthFixed, 200.0f);
+        ImGui::TableSetupColumn("Details", ImGuiTableColumnFlags_WidthStretch);
+        ImGui::TableNextRow();
+
+        // --- LEFT COLUMN: PRESET BROWSER ---
+        ImGui::TableSetColumnIndex(0);
+        ImGui::TextDisabled("SYNTH PRESETS");
+        if (ImGui::BeginChild("PresetListScroll", ImVec2(0, -ImGui::GetFrameHeightWithSpacing()))) {
+            for (int i = 0; i < (int)preset_list.size(); i++) {
+                bool is_selected = (current_preset_ == preset_list[i]);
+                if (ImGui::Selectable(preset_list[i].c_str(), is_selected)) {
+                    current_preset_ = preset_list[i];
+                    selected_preset_idx = i;
+                }
+                if (is_selected) ImGui::SetItemDefaultFocus();
+            }
+        }
+        ImGui::EndChild();
+
+        if (ImGui::Button("New Preset", ImVec2(-1, 0))) {
+            // Placeholder for preset creation
+        }
+
+        // --- RIGHT COLUMN: ENGINE EDITING ---
+        ImGui::TableSetColumnIndex(1);
+        SynthPreset* p = wave_generator_->GetPresetMutable(current_preset_);
+
+        if (p) {
+            ImGui::BeginChild("EngineEditor", ImVec2(0, 0), false, ImGuiWindowFlags_AlwaysVerticalScrollbar);
+
+            ImGui::TextColored(ImVec4(1, 0.8f, 0, 1), "ENGINE: %s", current_preset_.c_str());
+            ImGui::SameLine(ImGui::GetContentRegionAvail().x - 100);
+            if (ImGui::Button("Preview Sound")) {
+                GenerateWaveform(current_preset_, 440.0f, 1.0f, 0.8f);
+            }
+
+            ImGui::Separator();
+
+            // OSCILLATORS
+            if (ImGui::CollapsingHeader("1. GENERATORS", ImGuiTreeNodeFlags_DefaultOpen)) {
+                ImGui::Columns(2, "OscColumns", false);
+                static const char* osc_types[] = { "Sine", "Saw", "Square", "Triangle", "Noise" };
+
+                int o1 = (int)p->osc1_type;
+                ImGui::Text("Oscillator 1");
+                if (ImGui::Combo("##OSC1", &o1, osc_types, 5)) { p->osc1_type = (Upn::OscType)o1; changed = true; }
+
+                ImGui::NextColumn();
+                int o2 = (int)p->osc2_type;
+                ImGui::Text("Oscillator 2");
+                if (ImGui::Combo("##OSC2", &o2, osc_types, 5)) { p->osc2_type = (Upn::OscType)o2; changed = true; }
+
+                ImGui::Columns(1);
+                ImGui::Spacing();
+
+                if (ImGui::SliderFloat("Osc Mix", &p->osc_mix, 0.0f, 1.0f, "%.2f")) changed = true;
+                if (ImGui::SliderFloat("Detune", &p->detune, 0.0f, 0.1f, "%.4f")) changed = true;
+                if (ImGui::SliderInt("Octave Offset", &p->octave_offset, -3, 3)) changed = true;
+            }
+
+            // ENVELOPE
+            if (ImGui::CollapsingHeader("2. AMPLITUDE ENVELOPE (ADSR)", ImGuiTreeNodeFlags_DefaultOpen)) {
+                if (ImGui::SliderFloat("Attack", &p->envelope.attack, 0.001f, 1.0f, "%.3f s")) changed = true;
+                if (ImGui::SliderFloat("Decay", &p->envelope.decay, 0.01f, 2.0f, "%.3f s")) changed = true;
+                if (ImGui::SliderFloat("Sustain", &p->envelope.sustain, 0.0f, 1.0f, "%.2f")) changed = true;
+                if (ImGui::SliderFloat("Release", &p->envelope.release, 0.01f, 3.0f, "%.3f s")) changed = true;
+            }
+
+            // FILTER
+            if (ImGui::CollapsingHeader("3. RESONANT FILTER", ImGuiTreeNodeFlags_DefaultOpen)) {
+                if (ImGui::SliderFloat("Cutoff##Preset", &p->filter.cutoff, 20.0f, 10000.0f, "%.0f Hz")) changed = true;
+                if (ImGui::SliderFloat("Resonance##Preset", &p->filter.resonance, 0.1f, 10.0f, "%.2f")) changed = true;
+                if (ImGui::SliderFloat("Env Mod##Preset", &p->filter.env_mod, 0.0f, 2.0f, "%.2f")) changed = true;
+            }
+
+            if (changed && !sequence_notes_.empty()) {
+                UpdateSequenceFromGrid();
+            }
+
+            ImGui::EndChild();
+        } else {
+            ImGui::Text("Select a preset to edit engine parameters.");
+        }
+
+        ImGui::EndTable();
+    }
+}
+
+void WaveEditor::DrawSettingsTab() {
+    ImGui::Text("Global Settings & UI");
+    ImGui::Separator();
+
+    static const char* themes[] = { "Modern Dark", "Earth Tones Dark", "Solarized Dark", "Solarized Light", "Monokai Pro" };
+    int current_theme = (int)current_project_data_.settings.theme;
+    if (ImGui::Combo("UI Theme", &current_theme, themes, IM_ARRAYSIZE(themes))) {
+        current_project_data_.settings.theme = (UITheme)current_theme;
+        ApplyTheme();
+    }
+
+    ImGui::SliderFloat("UI Scale", &current_project_data_.settings.ui_scale, 0.5f, 2.0f);
+    ImGui::InputFloat("Master Tempo", &fx_tempo_, 1.0f, 300.0f);
+
+    if (ImGui::Button("Save as Default Project")) {
+        SaveProject("config/default.upnproj");
     }
 }
 
@@ -516,6 +692,65 @@ void WaveEditor::UpdateSequenceFromGrid() {
     if (sequence_notes_.empty()) return;
     buffer = wave_generator_->GenerateFromSequence(current_preset_, sequence_notes_, sample_rate_);
     audio_position_ = 0;
+}
+
+bool WaveEditor::LoadProject(const std::string& filePath) {
+    std::ifstream file(filePath);
+    if (!file.is_open()) return false;
+
+    std::string line;
+    std::string section;
+    while (std::getline(file, line)) {
+        if (line.empty() || line[0] == '#') continue;
+        if (line == "---METADATA---") { section = "METADATA"; continue; }
+        if (line == "---SETTINGS---") { section = "SETTINGS"; continue; }
+        if (line == "---TRACKS---") { section = "TRACKS"; continue; }
+
+        size_t sep = line.find('=');
+        if (sep == std::string::npos) continue;
+
+        std::string key = line.substr(0, sep);
+        std::string val = line.substr(sep + 1);
+
+        if (section == "METADATA") {
+            if (key == "name") current_project_data_.metadata.name = val;
+            else if (key == "author") current_project_data_.metadata.author = val;
+            else if (key == "description") current_project_data_.metadata.description = val;
+        } else if (section == "SETTINGS") {
+            if (key == "master_volume") current_project_data_.settings.master_volume = std::stof(val);
+            else if (key == "master_tempo") {
+                current_project_data_.settings.master_tempo = std::stof(val);
+                fx_tempo_ = current_project_data_.settings.master_tempo;
+            }
+            else if (key == "sample_rate") sample_rate_ = std::stof(val);
+            else if (key == "ui_scale") current_project_data_.settings.ui_scale = std::stof(val);
+        } else if (section == "TRACKS") {
+            if (key == "grid_tempo") grid_tempo_ = std::stoi(val);
+            if (key == "grid_resolution") grid_steps_ = std::stoi(val);
+        }
+    }
+    return true;
+}
+
+bool WaveEditor::SaveProject(const std::string& filePath) {
+    std::ofstream file(filePath);
+    if (!file.is_open()) return false;
+
+    file << "UPNPROJ\nVERSION=1.0\n";
+    file << "---METADATA---\n";
+    file << "name=" << current_project_data_.metadata.name << "\n";
+    file << "author=" << current_project_data_.metadata.author << "\n";
+
+    file << "---SETTINGS---\n";
+    file << "master_volume=" << current_project_data_.settings.master_volume << "\n";
+    file << "master_tempo=" << fx_tempo_ << "\n";
+    file << "sample_rate=" << sample_rate_ << "\n";
+
+    file << "---TRACKS---\n";
+    file << "grid_tempo=" << (int)fx_tempo_ << "\n";
+    file << "grid_resolution=" << grid_steps_ << "\n";
+
+    return true;
 }
 
 void WaveEditor::DrawEffectsPanel() {

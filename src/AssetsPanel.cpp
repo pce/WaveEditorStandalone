@@ -175,7 +175,8 @@ void AssetsPanel::DrawListView() {
             }
 
             if (ImGui::BeginDragDropSource()) {
-                ImGui::SetDragDropPayload("ASSET_WAV", file->full_path.c_str(), file->full_path.size() + 1);
+                const char* payload_type = file->is_audio_file ? "ASSET_WAV" : "ASSET_PROJ";
+                ImGui::SetDragDropPayload(payload_type, file->full_path.c_str(), file->full_path.size() + 1);
                 ImGui::Text("Loading %s", file->name.c_str());
                 ImGui::EndDragDropSource();
             }
@@ -217,7 +218,8 @@ void AssetsPanel::DrawGridView() {
         }
 
         if (ImGui::BeginDragDropSource()) {
-            ImGui::SetDragDropPayload("ASSET_WAV", file->full_path.c_str(), file->full_path.size() + 1);
+            const char* payload_type = file->is_audio_file ? "ASSET_WAV" : "ASSET_PROJ";
+            ImGui::SetDragDropPayload(payload_type, file->full_path.c_str(), file->full_path.size() + 1);
             ImGui::Text("Loading %s", file->name.c_str());
             ImGui::EndDragDropSource();
         }
@@ -267,7 +269,14 @@ void AssetsPanel::NavigateUp() {
 
 void AssetsPanel::LoadIntoWaveEditor(const std::string& file_path) {
     if (wave_editor_ref_) {
-        wave_editor_ref_->LoadFromWAV(file_path);
+        std::string ext = fs::path(file_path).extension().string();
+        std::transform(ext.begin(), ext.end(), ext.begin(), ::tolower);
+
+        if (ext == ".upnproj") {
+            wave_editor_ref_->LoadProject(file_path);
+        } else {
+            wave_editor_ref_->LoadFromWAV(file_path);
+        }
     }
 }
 
@@ -304,7 +313,7 @@ std::shared_ptr<AssetFile> AssetsPanel::CreateAssetFile(const fs::path& path) {
 bool AssetsPanel::IsAudioFile(const std::string& file_path) const {
     std::string ext = fs::path(file_path).extension().string();
     std::transform(ext.begin(), ext.end(), ext.begin(), ::tolower);
-    return (ext == ".wav" || ext == ".aif" || ext == ".aiff" || ext == ".mp3");
+    return (ext == ".wav" || ext == ".aif" || ext == ".aiff" || ext == ".mp3" || ext == ".upnproj");
 }
 
 bool AssetsPanel::PassesFilter(const std::shared_ptr<AssetFile>& file) const {

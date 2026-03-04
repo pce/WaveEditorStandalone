@@ -1,0 +1,21 @@
+{
+  "name": "standalone-wave-editor",
+  "version-string": "1.0.0",
+  "dependencies": [
+    "sdl2",
+    "imgui",
+    "raylib",
+    "nlohmann-json"
+  ],
+  "builtin-baseline": "6ad9808a9010892f392b45164f997c0f1b2123ec",
+  "overrides": [
+    {
+      "name": "imgui",
+      "version-string": "1.89.9",
+      "features": [
+        "sdl2-binding",
+        "opengl3-binding"
+      ]
+    }
+  ]
+}
