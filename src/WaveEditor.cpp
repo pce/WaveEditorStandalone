@@ -92,7 +92,7 @@ void WaveEditor::Shutdown() {
 }
 
 void WaveEditor::ApplyTheme() {
-    UIThemeManager::ApplyTheme(current_project_data_.settings.theme);
+    UITheme::Apply(current_project_data_.settings.theme);
 }
 
 void WaveEditor::Render() {
@@ -192,7 +192,7 @@ void WaveEditor::DrawWaveform() {
     ImVec2 canvas_size = ImVec2(ImGui::GetContentRegionAvail().x, 200);
     ImVec2 canvas_pos = ImGui::GetCursorScreenPos();
 
-    ThemeColors theme_colors = UIThemeManager::GetWaveformColors(current_project_data_.settings.theme);
+    UITheme::VisualMetadata theme_colors = UITheme::GetMetadata(current_project_data_.settings.theme);
 
     ImGui::PushStyleColor(ImGuiCol_FrameBg, theme_colors.waveform_bg);
     ImGui::PushStyleColor(ImGuiCol_PlotLines, theme_colors.waveform_line);
@@ -627,9 +627,8 @@ void WaveEditor::DrawSettingsTab() {
     static const char* themes[] = { "Modern Dark", "Earth Tones", "Solarized Dark", "Solarized Light", "Monokai Pro", "Monokai Pro Octagon", "Ayu Evolve", "Gruvbox Light", "Material Dark", "Material Light" };
     int current_theme = (int)current_project_data_.settings.theme;
     if (ImGui::Combo("UI Theme", &current_theme, themes, IM_ARRAYSIZE(themes))) {
-        current_project_data_.settings.theme = (UITheme)current_theme;
+        current_project_data_.settings.theme = (ThemeType)current_theme;
         ApplyTheme();
-        SaveUserSettings();
     }
 
     if (ImGui::SliderFloat("UI Scale", &current_project_data_.settings.ui_scale, 0.75f, 2.5f, "%.2f")) {
@@ -854,7 +853,7 @@ void WaveEditor::DrawSequenceGrid() {
                     }
                 }
 
-                ThemeColors theme_colors = UIThemeManager::GetWaveformColors(current_project_data_.settings.theme);
+                UITheme::VisualMetadata theme_colors = UITheme::GetMetadata(current_project_data_.settings.theme);
                 ImU32 col = active ? ImGui::ColorConvertFloat4ToU32(theme_colors.grid_active) : ImGui::ColorConvertFloat4ToU32(theme_colors.grid_bg);
                 if (i % 4 == 0 && !active) col = ImGui::ColorConvertFloat4ToU32(theme_colors.grid_beat); // Beat markers
 
@@ -1029,7 +1028,7 @@ bool WaveEditor::LoadProject(const std::string& filePath) {
             }
             else if (key == "sample_rate") sample_rate_ = std::stof(val);
             else if (key == "ui_scale") current_project_data_.settings.ui_scale = std::stof(val);
-            else if (key == "theme") current_project_data_.settings.theme = (UITheme)std::stoi(val);
+            else if (key == "theme") current_project_data_.settings.theme = (ThemeType)std::stoi(val);
             else if (key == "current_preset") current_preset_ = val;
         } else if (section == "TRACKS") {
             if (key == "grid_tempo") grid_tempo_ = std::stoi(val);
@@ -1106,7 +1105,7 @@ bool WaveEditor::LoadUserSettings() {
         json j;
         file >> j;
 
-        if (j.contains("theme")) current_project_data_.settings.theme = (UITheme)j["theme"].get<int>();
+        if (j.contains("theme")) current_project_data_.settings.theme = (ThemeType)j["theme"].get<int>();
         if (j.contains("ui_scale")) current_project_data_.settings.ui_scale = j["ui_scale"].get<float>();
         if (j.contains("master_tempo")) {
             fx_tempo_ = j["master_tempo"].get<float>();

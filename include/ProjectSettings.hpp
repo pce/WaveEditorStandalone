@@ -22,7 +22,7 @@ struct MidiSysExPatch {
     uint8_t program_change = 0;    // Standard MIDI Program Change
 };
 
-enum class UITheme {
+enum class ThemeType {
     DARK_MODERN,
     EARTH_TONES_DARK,
     SOLARIZED_DARK,
@@ -49,7 +49,7 @@ struct ProjectSettings {
     bool show_sequencer = true;
     bool show_properties = true;
     float ui_scale = 1.0f;
-    UITheme theme = UITheme::DARK_MODERN;
+    ThemeType theme = ThemeType::DARK_MODERN;
     std::string default_export_path = "./exports/";
     std::string default_export_format = "wav";
     int export_quality = 16;

@@ -11,9 +11,9 @@
 
  #include "WaveGenerator.hpp"
  #include "History.hpp"
- #include "AssetsPanel.hpp"
- #include "ProjectSettings.hpp"
- #include "UIThemeManager.hpp"
+  #include "AssetsPanel.hpp"
+  #include "ProjectSettings.hpp"
+ #include "UITheme.hpp"
 
 class WaveEditor {
 public:
