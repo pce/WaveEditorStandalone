@@ -15,6 +15,7 @@ set(MAIN_SRC_FILES
     ${SRC_DIR}/WaveEditor.cpp
     ${SRC_DIR}/WaveGenerator.cpp
     ${SRC_DIR}/AssetsPanel.cpp
+    ${SRC_DIR}/UIThemeManager.cpp
 )
 
 # Initialize the executable target early so we can attach properties to it

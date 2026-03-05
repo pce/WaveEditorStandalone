@@ -13,6 +13,7 @@
  #include "History.hpp"
  #include "AssetsPanel.hpp"
  #include "ProjectSettings.hpp"
+ #include "UIThemeManager.hpp"
 
 class WaveEditor {
 public:
