@@ -27,7 +27,12 @@ enum class UITheme {
     EARTH_TONES_DARK,
     SOLARIZED_DARK,
     SOLARIZED_LIGHT,
-    MONOKAI_PRO
+    MONOKAI_PRO,
+    MONOKAI_PRO_OCTAGON,
+    AYU_EVOLVE,
+    GRUVBOX_LIGHT,
+    MATERIAL_DARK,
+    MATERIAL_LIGHT
 };
 
 struct ProjectSettings {

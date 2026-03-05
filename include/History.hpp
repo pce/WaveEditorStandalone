@@ -87,6 +87,6 @@ struct InputConfig {
     }
 
     void LoadFromFile(const std::string& path) {
-        // TODO: Implement simple parser for config/shortcuts.ini
+        // TODO: Implement simple parser for settings/shortcuts.json
     }
 };
