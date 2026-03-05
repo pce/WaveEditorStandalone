@@ -1,0 +1,107 @@
+standalone_wave_editor/.github/workflows/release.yml#L1-110
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  build:
+    name: Build ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            artifact_name: WaveEditor-Windows
+            asset_name: WaveEditor-Windows.zip
+          - os: ubuntu-latest
+            artifact_name: WaveEditor-Linux
+            asset_name: WaveEditor-Linux.tar.gz
+          - os: macos-latest
+            artifact_name: WaveEditor-macOS
+            asset_name: WaveEditor-macOS.zip
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install Dependencies (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libsdl2-dev libgl1-mesa-dev xorg-dev libasound2-dev
+
+      - name: Setup Vcpkg
+        uses: lukka/run-vcpkg@v11
+        with:
+          vcpkgDirectory: ${{ github.workspace }}/vcpkg
+          vcpkgGitCommitId: '6ad9808a9010892f392b45164f997c0f1b2123ec'
+
+      - name: Configure CMake
+        run: |
+          cmake -S standalone_wave_editor -B build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE=${{ github.workspace }}/vcpkg/scripts/buildsystems/vcpkg.cmake
+
+      - name: Build
+        run: cmake --build build --config Release
+
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          mkdir dist
+          cp build/Release/WaveEditorStandalone.exe dist/
+          cp -r standalone_wave_editor/sounds dist/
+          cp -r standalone_wave_editor/presets dist/
+          Compress-Archive -Path dist/* -DestinationPath ${{ matrix.asset_name }}
+
+      - name: Package (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          mkdir dist
+          cp build/WaveEditorStandalone dist/
+          cp -r standalone_wave_editor/sounds dist/
+          cp -r standalone_wave_editor/presets dist/
+          tar -czvf ${{ matrix.asset_name }} -C dist .
+
+      - name: Package (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          mkdir dist
+          cp build/WaveEditorStandalone dist/
+          cp -r standalone_wave_editor/sounds dist/
+          cp -r standalone_wave_editor/presets dist/
+          zip -r ${{ matrix.asset_name }} dist/*
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact_name }}
+          path: ${{ matrix.asset_name }}
+
+  release:
+    name: Create Release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+
+      - name: List artifacts
+        run: ls -R
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v1
+        with:
+          files: |
+            WaveEditor-Windows/WaveEditor-Windows.zip
+            WaveEditor-Linux/WaveEditor-Linux.tar.gz
+            WaveEditor-macOS/WaveEditor-macOS.zip
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

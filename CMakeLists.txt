@@ -89,7 +89,9 @@ target_include_directories(WaveEditorStandalone PRIVATE
 target_link_libraries(WaveEditorStandalone PRIVATE
     imgui::imgui
     SDL2::SDL2
-    SDL2::SDL2main
+    $<$<OR:$<PLATFORM_ID:Windows>,$<PLATFORM_ID:Linux>>:SDL2::SDL2main>
+    $<$<PLATFORM_ID:Windows>:imm32 winmm version>
+    $<$<PLATFORM_ID:Linux>:dl>
     OpenGL::GL
     nlohmann_json::nlohmann_json
 )
